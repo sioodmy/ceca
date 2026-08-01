@@ -1,0 +1,921 @@
+// State Management
+const state = {
+    currentView: 'library',
+    library: [],
+    artists: [],
+    albums: [],
+    currentAlbum: null,
+    currentTrack: null,
+    processing: { is_processing: false },
+    searchResults: [],
+    lyricsLines: []
+};
+
+// API Base
+const API = {
+    base: '/api',
+    async get(endpoint) {
+        const res = await fetch(`${this.base}${endpoint}`);
+        if (!res.ok) throw new Error('API Error');
+        return res.json();
+    },
+    async put(endpoint, data) {
+        const res = await fetch(`${this.base}${endpoint}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        if (!res.ok) throw new Error('API Error');
+        const text = await res.text();
+        return text ? JSON.parse(text) : null;
+    },
+    async delete(endpoint) {
+        const res = await fetch(`${this.base}${endpoint}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error('API Error');
+        const text = await res.text();
+        return text ? JSON.parse(text) : null;
+    }
+};
+
+// Utility
+function showToast(message) {
+    const snackbar = document.getElementById('snackbar');
+    snackbar.textContent = message;
+    snackbar.classList.add('show');
+    setTimeout(() => snackbar.classList.remove('show'), 3000);
+}
+
+function formatTime(seconds) {
+    if (!seconds) return '00:00';
+    const m = Math.floor(seconds / 60);
+    const s = Math.floor(seconds % 60);
+    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+}
+
+function parseTime(timeStr) {
+    const parts = timeStr.split(':');
+    if (parts.length === 2) {
+        return parseFloat(parts[0]) * 60 + parseFloat(parts[1]);
+    }
+    return parseFloat(timeStr);
+}
+
+// Routing
+function handleRoute() {
+    const hash = window.location.hash.slice(1) || 'library';
+    const [view, id] = hash.split('/');
+    
+    // Update nav active state
+    document.querySelectorAll('.nav-item').forEach(el => {
+        if (el.dataset.view) {
+            el.classList.toggle('active', el.dataset.view === view);
+        }
+    });
+
+    // Update views
+    document.querySelectorAll('.view').forEach(el => {
+        el.classList.remove('active');
+    });
+
+    const targetView = document.getElementById(`view-${view}`);
+    if (targetView) {
+        targetView.classList.add('active');
+        loadViewData(view, id);
+    }
+}
+
+async function loadViewData(view, id) {
+    if (view === 'library') {
+        loadLibrary();
+        loadStats();
+    } else if (view === 'album' && id) {
+        loadAlbumDetails(id);
+    }
+}
+
+window.addEventListener('hashchange', handleRoute);
+window.addEventListener('DOMContentLoaded', handleRoute);
+
+// Library View
+async function loadLibrary() {
+    try {
+        const artists = await API.get('/artists');
+        const container = document.getElementById('library-content');
+        container.innerHTML = '';
+        
+        for (const artist of artists) {
+            const artistData = await API.get(`/artists/${artist.id}`);
+            
+            for (const albumObj of artistData.albums) {
+                const album = albumObj.album;
+                const card = document.createElement('div');
+                card.className = 'card';
+                card.onclick = () => window.location.hash = `album/${album.id}`;
+                
+                const coverUrl = album.cover_path ? `/api/cover/${album.cover_path}?t=${Date.now()}` : 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 24 24" fill="%23ccc"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>';
+                
+                card.innerHTML = `
+                    <div class="card-img-container">
+                        <img src="${coverUrl}" alt="${album.title}" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' viewBox=\\'0 0 24 24\\' fill=\\'%23ccc\\'><path d=\\'M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z\\'/></svg>'">
+                    </div>
+                    <div class="card-content">
+                        <h3 class="title-medium" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${album.title}</h3>
+                        <p class="body-medium text-variant">${artist.name}</p>
+                    </div>
+                `;
+                container.appendChild(card);
+            }
+        }
+        
+        try {
+            const recentAlbums = await API.get('/recent');
+            const recentContainer = document.getElementById('recent-albums-content');
+            const recentSection = document.getElementById('recent-albums-section');
+            if (recentAlbums && recentAlbums.length > 0) {
+                recentContainer.innerHTML = '';
+                recentSection.style.display = 'block';
+                for (const album of recentAlbums) {
+                    const artist = artists.find(a => a.id === album.artist_id);
+                    const artistName = artist ? artist.name : 'Unknown Artist';
+                    
+                    const card = document.createElement('div');
+                    card.className = 'card';
+                    card.onclick = () => window.location.hash = `album/${album.id}`;
+                    
+                    const coverUrl = album.cover_path ? `/api/cover/${album.cover_path}?t=${Date.now()}` : 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 24 24" fill="%23ccc"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>';
+                    
+                    card.innerHTML = `
+                        <div class="card-img-container">
+                            <img src="${coverUrl}" alt="${album.title}" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' viewBox=\\'0 0 24 24\\' fill=\\'%23ccc\\'><path d=\\'M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z\\'/></svg>'">
+                        </div>
+                        <div class="card-content">
+                            <h3 class="title-medium" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${album.title}</h3>
+                            <p class="body-medium text-variant">${artistName}</p>
+                        </div>
+                    `;
+                    recentContainer.appendChild(card);
+                }
+            } else {
+                recentSection.style.display = 'none';
+            }
+        } catch (e) {
+            console.error('Failed to load recent albums', e);
+        }
+
+    } catch (e) {
+        console.error(e);
+        showToast('Failed to load library');
+    }
+}
+
+async function loadStats() {
+    try {
+        const stats = await API.get('/stats');
+        document.getElementById('library-stats').textContent = 
+            `${stats.total_artists} Artists • ${stats.total_albums} Albums • ${stats.total_tracks} Tracks`;
+    } catch (e) {
+        console.error(e);
+    }
+}
+
+// Album Detail View
+async function loadAlbumDetails(id) {
+    try {
+        const data = await API.get(`/albums/${id}`);
+        state.currentAlbum = data;
+        const container = document.getElementById('album-detail-content');
+        
+        const album = data.album;
+        const tracks = data.tracks;
+        
+        const coverUrl = album.cover_path ? `/api/cover/${album.cover_path}?t=${Date.now()}` : '';
+        
+        let html = `
+            <div class="album-header">
+                <img src="${coverUrl}" class="album-cover-large" alt="Cover" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' viewBox=\\'0 0 24 24\\' fill=\\'%23ccc\\'><path d=\\'M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z\\'/></svg>'">
+                <div class="album-info">
+                    <h1 class="display-medium">${album.title}</h1>
+                    <p class="title-large text-variant">Year: ${album.year || 'Unknown'}</p>
+                    <div style="margin-top: 16px; display: flex; gap: 8px;">
+                        <button class="button-outlined" onclick="openMetadataEditor('album', '${id}')">
+                            <span class="material-symbols-outlined">edit</span> Edit Album
+                        </button>
+                        <button class="button-outlined" style="color: var(--md-sys-color-error); border-color: var(--md-sys-color-error);" onclick="deleteAlbum('${id}')">
+                            <span class="material-symbols-outlined">delete</span> Delete Album
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="track-list">
+        `;
+        
+        tracks.forEach(track => {
+            html += `
+                <div class="track-item">
+                    <div class="track-number">${track.track_number || ''}</div>
+                    <div class="track-title title-medium">${track.title}</div>
+                    <div class="track-duration body-medium text-variant">${formatTime(track.duration_secs)}</div>
+                    <div class="track-actions">
+                        <button class="icon-button" title="Play/Lyrics" onclick="openLyricsEditor('${track.id}')">
+                            <span class="material-symbols-outlined">lyrics</span>
+                        </button>
+                        <button class="icon-button" title="Edit" onclick="openMetadataEditor('track', '${track.id}')">
+                            <span class="material-symbols-outlined">edit</span>
+                        </button>
+                        <button class="icon-button" title="Delete" style="color: var(--md-sys-color-error);" onclick="deleteTrack('${track.id}')">
+                            <span class="material-symbols-outlined">delete</span>
+                        </button>
+                    </div>
+                </div>
+            `;
+        });
+        
+        html += `</div>`;
+        container.innerHTML = html;
+        
+    } catch (e) {
+        console.error(e);
+        showToast('Failed to load album');
+    }
+}
+
+async function deleteAlbum(id) {
+    if (!confirm('Are you sure you want to permanently delete this album and all its tracks? This action cannot be undone.')) {
+        return;
+    }
+    try {
+        await API.delete(`/albums/${id}`);
+        showToast('Album deleted successfully');
+        window.location.hash = 'library';
+    } catch (e) {
+        console.error(e);
+        showToast('Failed to delete album');
+    }
+}
+
+async function deleteTrack(id) {
+    if (!confirm('Are you sure you want to permanently delete this track? This action cannot be undone.')) {
+        return;
+    }
+    try {
+        await API.delete(`/tracks/${id}`);
+        showToast('Track deleted successfully');
+        if (state.currentAlbum) {
+            loadAlbumDetails(state.currentAlbum.album.id);
+        }
+    } catch (e) {
+        console.error(e);
+        showToast('Failed to delete track');
+    }
+}
+
+// Metadata Editor
+const dialog = document.getElementById('metadata-dialog');
+const metaForm = document.getElementById('metadata-form');
+
+async function openMetadataEditor(type, id) {
+    document.getElementById('meta-type').value = type;
+    document.getElementById('meta-id').value = id;
+    
+    // reset fields
+    document.getElementById('meta-title').value = '';
+    document.getElementById('meta-artist').value = '';
+    document.getElementById('meta-album').value = '';
+    document.getElementById('meta-track').value = '';
+    document.getElementById('meta-year').value = '';
+    document.getElementById('meta-cover-preview').src = '';
+    
+    document.getElementById('field-artist').style.display = 'none';
+    document.getElementById('field-album').style.display = 'none';
+    document.getElementById('field-track').style.display = 'none';
+    
+    if (type === 'album') {
+        const data = await API.get(`/albums/${id}`);
+        document.getElementById('meta-title').value = data.album.title || '';
+        document.getElementById('meta-year').value = data.album.year || '';
+        document.getElementById('meta-cover-preview').src = data.album.cover_path ? `/api/cover/${data.album.cover_path}?t=${Date.now()}` : '';
+        document.getElementById('cover-editor').style.display = 'block';
+    } else if (type === 'track') {
+        const track = await API.get(`/tracks/${id}`);
+        document.getElementById('meta-title').value = track.title || '';
+        document.getElementById('meta-track').value = track.track_number || '';
+        document.getElementById('field-track').style.display = 'block';
+        document.getElementById('cover-editor').style.display = 'none';
+        document.getElementById('field-year').style.display = 'none';
+    }
+    
+    dialog.showModal();
+}
+
+document.getElementById('meta-cancel').onclick = () => dialog.close();
+
+metaForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const type = document.getElementById('meta-type').value;
+    const id = document.getElementById('meta-id').value;
+    
+    try {
+        if (type === 'album') {
+            await API.put(`/albums/${id}`, {
+                title: document.getElementById('meta-title').value,
+                year: parseInt(document.getElementById('meta-year').value) || 0
+            });
+            // Handle cover upload if changed
+            const fileInput = document.getElementById('cover-input');
+            if (fileInput.files.length > 0) {
+                const formData = new FormData();
+                formData.append('file', fileInput.files[0]);
+                await fetch(`/api/albums/${id}/cover`, {
+                    method: 'PUT',
+                    body: formData
+                });
+            }
+            loadAlbumDetails(id);
+        } else if (type === 'track') {
+            await API.put(`/tracks/${id}`, {
+                title: document.getElementById('meta-title').value,
+                track_number: parseInt(document.getElementById('meta-track').value) || 0
+            });
+            if (state.currentAlbum) {
+                loadAlbumDetails(state.currentAlbum.album.id);
+            }
+        }
+        showToast('Metadata updated successfully');
+        dialog.close();
+    } catch (e) {
+        console.error(e);
+        showToast('Failed to update metadata');
+    }
+};
+
+// Cover upload preview
+const coverEditor = document.getElementById('cover-editor');
+const coverInput = document.getElementById('cover-input');
+
+coverEditor.onclick = () => coverInput.click();
+
+coverEditor.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    coverEditor.style.border = '2px dashed var(--md-sys-color-primary)';
+});
+
+coverEditor.addEventListener('dragleave', (e) => {
+    e.preventDefault();
+    coverEditor.style.border = 'none';
+});
+
+coverEditor.addEventListener('drop', (e) => {
+    e.preventDefault();
+    coverEditor.style.border = 'none';
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        coverInput.files = e.dataTransfer.files;
+        const reader = new FileReader();
+        reader.onload = (ev) => document.getElementById('meta-cover-preview').src = ev.target.result;
+        reader.readAsDataURL(e.dataTransfer.files[0]);
+    }
+});
+
+coverInput.onchange = (e) => {
+    if (e.target.files && e.target.files[0]) {
+        const reader = new FileReader();
+        reader.onload = (ev) => document.getElementById('meta-cover-preview').src = ev.target.result;
+        reader.readAsDataURL(e.target.files[0]);
+    }
+};
+
+// Import / Drag & Drop
+const dropZone = document.getElementById('drop-zone');
+const fileInput = document.getElementById('file-input');
+const folderInput = document.getElementById('folder-input');
+const importStatus = document.getElementById('import-status');
+
+if (document.getElementById('btn-browse-files')) {
+    document.getElementById('btn-browse-files').onclick = (e) => { e.stopPropagation(); fileInput.click(); };
+}
+if (document.getElementById('btn-browse-folders')) {
+    document.getElementById('btn-browse-folders').onclick = (e) => { e.stopPropagation(); folderInput.click(); };
+}
+
+const ytUrlInput = document.getElementById('youtube-url');
+const ytDownloadBtn = document.getElementById('btn-youtube-download');
+const ytZone = document.getElementById('youtube-zone');
+
+if (ytDownloadBtn) {
+    ytDownloadBtn.onclick = async () => {
+        const url = ytUrlInput.value.trim();
+        if (!url) return;
+        
+        try {
+            ytDownloadBtn.disabled = true;
+            ytDownloadBtn.innerHTML = '<span class="material-symbols-outlined">sync</span> Downloading...';
+            showToast('Downloading from YouTube...');
+            
+            const res = await fetch('/api/import/youtube', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url })
+            });
+            
+            if (res.ok) {
+                showToast('Downloaded successfully. Please review metadata.');
+                ytUrlInput.value = '';
+                loadReviewFiles();
+            } else {
+                showToast('Failed to download from YouTube');
+            }
+        } catch(e) {
+            console.error(e);
+            showToast('Failed to download from YouTube');
+        } finally {
+            ytDownloadBtn.disabled = false;
+            ytDownloadBtn.innerHTML = '<span class="material-symbols-outlined">download</span> Download';
+        }
+    };
+}
+
+['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+    dropZone.addEventListener(eventName, preventDefaults, false);
+    document.body.addEventListener(eventName, preventDefaults, false);
+});
+
+function preventDefaults(e) {
+    e.preventDefault();
+    e.stopPropagation();
+}
+
+['dragenter', 'dragover'].forEach(eventName => {
+    dropZone.addEventListener(eventName, () => dropZone.classList.add('dragover'), false);
+});
+
+['dragleave', 'drop'].forEach(eventName => {
+    dropZone.addEventListener(eventName, () => dropZone.classList.remove('dragover'), false);
+});
+
+dropZone.addEventListener('drop', handleDrop, false);
+fileInput.addEventListener('change', (e) => window.handleFiles(e.target.files), false);
+folderInput.addEventListener('change', (e) => window.handleFiles(e.target.files), false);
+
+window.getFilesFromDataTransfer = async function(dt) {
+    if (!dt.items) return Array.from(dt.files);
+    
+    const files = [];
+    const entries = [];
+    
+    for (let i = 0; i < dt.items.length; i++) {
+        const item = dt.items[i];
+        if (item.kind === 'file') {
+            const entry = item.webkitGetAsEntry();
+            if (entry) entries.push(entry);
+        }
+    }
+    
+    async function readEntry(entry) {
+        if (entry.isFile) {
+            return new Promise(resolve => {
+                entry.file(file => {
+                    files.push(file);
+                    resolve();
+                });
+            });
+        } else if (entry.isDirectory) {
+            const reader = entry.createReader();
+            let allEntries = [];
+            
+            let readBatch = async () => {
+                const batch = await new Promise(resolve => reader.readEntries(resolve));
+                if (batch.length > 0) {
+                    allEntries = allEntries.concat(batch);
+                    await readBatch();
+                }
+            };
+            
+            await readBatch();
+            
+            for (const child of allEntries) {
+                await readEntry(child);
+            }
+        }
+    }
+    
+    for (const entry of entries) {
+        await readEntry(entry);
+    }
+    
+    return files.length > 0 ? files : Array.from(dt.files);
+};
+
+async function handleDrop(e) {
+    const dt = e.dataTransfer;
+    const files = await window.getFilesFromDataTransfer(dt);
+    window.handleFiles(files);
+}
+
+window.handleFiles = async function(files) {
+    if (files.length === 0) return;
+    
+    const formData = new FormData();
+    for (let i = 0; i < files.length; i++) {
+        formData.append('files', files[i]);
+    }
+    
+    try {
+        showToast('Uploading files...');
+        const res = await fetch('/api/import', {
+            method: 'POST',
+            body: formData
+        });
+        
+        if (res.ok) {
+            showToast('Files uploaded. Please review metadata.');
+            loadReviewFiles();
+        } else {
+            showToast('Upload failed');
+        }
+    } catch (e) {
+        console.error(e);
+        showToast('Upload failed');
+    }
+}
+
+async function loadReviewFiles() {
+
+    const reviewContainer = document.getElementById('review-container');
+    reviewContainer.classList.remove('hidden');
+    
+    try {
+        const files = await API.get('/new_files');
+        const list = document.getElementById('review-list');
+        list.innerHTML = '';
+        
+        if (files.length === 0) {
+            list.innerHTML = '<div class="body-medium">No files to review.</div>';
+            return;
+        }
+        
+        files.forEach((f, idx) => {
+            const m = f.meta;
+            const el = document.createElement('div');
+            el.className = 'review-item card';
+            el.innerHTML = `
+                <div class="card-content">
+                    <h3 class="title-medium" style="word-break: break-all;">${f.filename}</h3>
+                    <div style="display:flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: flex-end;">
+                        <label style="display: flex; flex-direction: column; gap: 4px;">
+                            <span class="body-small text-variant">Title</span>
+                            <input type="text" class="text-field" id="rev-title-${idx}" placeholder="Title" value="${m.title || ''}">
+                        </label>
+                        <label style="display: flex; flex-direction: column; gap: 4px;">
+                            <span class="body-small text-variant">Artist</span>
+                            <input type="text" class="text-field" id="rev-artist-${idx}" placeholder="Artist" value="${m.artist || ''}">
+                        </label>
+                        <label style="display: flex; flex-direction: column; gap: 4px;">
+                            <span class="body-small text-variant">Album</span>
+                            <input type="text" class="text-field" id="rev-album-${idx}" placeholder="Album" value="${m.album || ''}">
+                        </label>
+                        <div style="display: flex; gap: 8px; margin-bottom: 2px;">
+                            <button class="button-outlined" onclick="saveReviewFile('${f.filename.replace(/'/g, "\\'")}', ${idx})">Save</button>
+                            <button class="icon-button" style="color: var(--md-sys-color-error);" onclick="deleteReviewFile('${f.filename.replace(/'/g, "\\'")}')" title="Delete file">
+                                <span class="material-symbols-outlined">delete</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            list.appendChild(el);
+        });
+    } catch(e) {
+        console.error(e);
+        showToast('Failed to load review files');
+    }
+}
+
+window.saveReviewFile = async function(filename, idx) {
+    const meta = {
+        title: document.getElementById(`rev-title-${idx}`).value || null,
+        artist: document.getElementById(`rev-artist-${idx}`).value || null,
+        album: document.getElementById(`rev-album-${idx}`).value || null,
+        album_artist: null,
+        track_number: null,
+        disc_number: null,
+        year: null,
+        duration_secs: null
+    };
+    try {
+        await API.put(`/new_files/${encodeURIComponent(filename)}`, meta);
+        showToast('Saved metadata');
+    } catch(e) {
+        console.error(e);
+        showToast('Failed to save metadata');
+    }
+};
+
+window.deleteReviewFile = async function(filename) {
+    if (!confirm(`Are you sure you want to delete ${filename}?`)) return;
+    try {
+        await API.delete(`/new_files/${encodeURIComponent(filename)}`);
+        showToast('File deleted');
+        loadReviewFiles();
+    } catch(e) {
+        console.error(e);
+        showToast('Failed to delete file');
+    }
+};
+
+document.getElementById('start-processing-btn').onclick = async () => {
+    document.getElementById('review-container').classList.add('hidden');
+    await fetch('/api/process', { method: 'POST' });
+    startStatusPolling();
+};
+
+let pollInterval = null;
+function startStatusPolling() {
+    if (pollInterval) clearInterval(pollInterval);
+    importStatus.classList.remove('hidden');
+    
+    pollInterval = setInterval(async () => {
+        try {
+            const status = await API.get('/process/status');
+            const progress = status.total > 0 ? (status.processed + status.failed) / status.total * 100 : 0;
+            
+            document.getElementById('import-progress').style.width = `${progress}%`;
+            const currentFile = status.current_file ? `\n Current: ${status.current_file}` : '';
+            document.getElementById('import-details').textContent = 
+                `Processed: ${status.processed} | Failed: ${status.failed} | Total: ${status.total} ${currentFile}`;
+                
+            if (!status.is_processing) {
+                if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
+                showToast('Import completed!');
+                setTimeout(() => {
+                    importStatus.classList.add('hidden');
+                    loadReviewFiles();
+                }, 3000);
+            }
+        } catch (e) {
+            console.error(e);
+        }
+    }, 1000);
+}
+
+// Search
+const searchInput = document.getElementById('search-input');
+let searchTimeout = null;
+
+searchInput.addEventListener('input', (e) => {
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(() => performSearch(e.target.value), 300);
+});
+
+async function performSearch(query) {
+    const container = document.getElementById('search-results');
+    if (!query.trim()) {
+        container.innerHTML = '<div class="empty-state body-large text-variant">Type to start searching...</div>';
+        return;
+    }
+    
+    try {
+        const results = await API.get(`/search?q=${encodeURIComponent(query)}`);
+        container.innerHTML = '';
+        
+        if (results.length === 0) {
+            container.innerHTML = '<div class="empty-state body-large text-variant">No results found</div>';
+            return;
+        }
+        
+        results.forEach(track => {
+            const el = document.createElement('div');
+            el.className = 'track-item';
+            el.style.cursor = 'pointer';
+            el.onclick = () => {
+                window.location.hash = `album/${track.album_id}`;
+            };
+            
+            el.innerHTML = `
+                <span class="material-symbols-outlined">music_note</span>
+                <div class="track-title" style="flex:1">
+                    <div class="title-medium">${track.title}</div>
+                    <div class="body-medium text-variant">${track.artist_name} - ${track.album_title}</div>
+                </div>
+                <div class="track-duration body-medium text-variant">${formatTime(track.duration_secs)}</div>
+            `;
+            container.appendChild(el);
+        });
+    } catch (e) {
+        console.error(e);
+    }
+}
+
+// Lyrics Editor
+const lyricsEditorView = document.getElementById('lyrics-editor');
+const audioPlayer = document.getElementById('lyrics-audio');
+const lyricsLinesContainer = document.getElementById('lyrics-lines-container');
+let currentTrackId = null;
+
+async function openLyricsEditor(trackId) {
+    currentTrackId = trackId;
+    state.lyricsLines = [];
+    
+    try {
+        const track = await API.get(`/tracks/${trackId}`);
+        document.getElementById('lyrics-track-title').textContent = track.title;
+        
+        // Find artist and cover from loaded album data
+        if (state.currentAlbum) {
+            document.getElementById('lyrics-track-artist').textContent = state.currentAlbum.album.title;
+            const coverUrl = state.currentAlbum.album.cover_path ? `/api/cover/${state.currentAlbum.album.cover_path}` : '';
+            document.getElementById('lyrics-album-art').style.backgroundImage = `url('${coverUrl}')`;
+        }
+
+        // Set audio stream
+        audioPlayer.src = `/api/tracks/${trackId}/stream`;
+        
+        // Fetch lyrics
+        try {
+            const lyricsData = await API.get(`/tracks/${trackId}/lyrics`);
+            if (lyricsData.lines) {
+                state.lyricsLines = lyricsData.lines;
+            }
+        } catch(e) {
+            // No lyrics yet
+            state.lyricsLines = [];
+        }
+        
+        renderLyrics();
+        lyricsEditorView.classList.remove('hidden');
+        
+    } catch (e) {
+        console.error(e);
+        showToast('Failed to open lyrics editor');
+    }
+}
+
+document.getElementById('close-lyrics').onclick = () => {
+    audioPlayer.pause();
+    lyricsEditorView.classList.add('hidden');
+};
+
+document.getElementById('refetch-lyrics').onclick = async () => {
+    if (!currentTrackId) return;
+    
+    const btn = document.getElementById('refetch-lyrics');
+    const icon = document.getElementById('refetch-lyrics-icon');
+    const spinner = document.getElementById('refetch-lyrics-spinner');
+    
+    btn.disabled = true;
+    icon.classList.add('hidden');
+    spinner.classList.remove('hidden');
+    
+    try {
+        const res = await fetch(`/api/tracks/${currentTrackId}/lyrics/refetch`, { method: 'POST' });
+        if (!res.ok) {
+            throw new Error('Not found');
+        }
+        const lyricsData = await res.json();
+        if (lyricsData.lines) {
+            state.lyricsLines = lyricsData.lines;
+            renderLyrics();
+            showToast('Lyrics refetched successfully');
+        }
+    } catch (e) {
+        console.error(e);
+        showToast('Failed to refetch lyrics (Not found or error)');
+    } finally {
+        btn.disabled = false;
+        icon.classList.remove('hidden');
+        spinner.classList.add('hidden');
+    }
+};
+
+function renderLyrics() {
+    lyricsLinesContainer.innerHTML = '';
+    
+    state.lyricsLines.sort((a, b) => a.time - b.time);
+    
+    state.lyricsLines.forEach((line, index) => {
+        const el = document.createElement('div');
+        el.className = 'lyric-line';
+        el.dataset.index = index;
+        
+        el.innerHTML = `
+            <button class="icon-button sync-btn" title="Sync to current time">
+                <span class="material-symbols-outlined">timer</span>
+            </button>
+            <button class="icon-button play-line-btn" title="Play from this line">
+                <span class="material-symbols-outlined">play_arrow</span>
+            </button>
+            <input type="text" class="lyric-time-input" value="${formatTime(line.time)}" data-index="${index}">
+            <input type="text" class="lyric-text-input" value="${line.text}" placeholder="Lyrics text..." data-index="${index}">
+            <button class="icon-button delete-btn" title="Delete line" data-index="${index}">
+                <span class="material-symbols-outlined">delete</span>
+            </button>
+        `;
+        
+        // Sync button
+        el.querySelector('.sync-btn').onclick = () => {
+            state.lyricsLines[index].time = audioPlayer.currentTime;
+            renderLyrics();
+        };
+        
+        // Play from here button
+        el.querySelector('.play-line-btn').onclick = () => {
+            audioPlayer.currentTime = state.lyricsLines[index].time;
+            if (audioPlayer.paused) audioPlayer.play();
+        };
+        
+        // Time input
+        el.querySelector('.lyric-time-input').onchange = (e) => {
+            state.lyricsLines[index].time = parseTime(e.target.value);
+            // sort triggers re-render, might lose focus, let's keep it simple
+            state.lyricsLines.sort((a, b) => a.time - b.time);
+            renderLyrics();
+        };
+        
+        // Text input
+        el.querySelector('.lyric-text-input').oninput = (e) => {
+            state.lyricsLines[index].text = e.target.value;
+        };
+        
+        // Delete button
+        el.querySelector('.delete-btn').onclick = () => {
+            state.lyricsLines.splice(index, 1);
+            renderLyrics();
+        };
+        
+        lyricsLinesContainer.appendChild(el);
+    });
+}
+
+document.getElementById('add-lyrics-line').onclick = () => {
+    state.lyricsLines.push({ time: audioPlayer.currentTime, text: '' });
+    renderLyrics();
+    // Focus last input
+    const inputs = lyricsLinesContainer.querySelectorAll('.lyric-text-input');
+    if (inputs.length > 0) {
+        inputs[inputs.length - 1].focus();
+    }
+};
+
+document.getElementById('save-lyrics').onclick = async () => {
+    try {
+        state.lyricsLines.sort((a, b) => a.time - b.time);
+        await API.put(`/tracks/${currentTrackId}/lyrics`, { lines: state.lyricsLines });
+        showToast('Lyrics saved');
+    } catch (e) {
+        console.error(e);
+        showToast('Failed to save lyrics');
+    }
+};
+
+// Keyboard shortcuts for lyrics editor
+window.addEventListener('keydown', (e) => {
+    if (lyricsEditorView.classList.contains('hidden')) return;
+    
+    // Space to play/pause (only if not focusing inputs)
+    if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT') {
+        e.preventDefault();
+        if (audioPlayer.paused) audioPlayer.play();
+        else audioPlayer.pause();
+    }
+    
+    // Enter to add line
+    if (e.code === 'Enter') {
+        // Prevent default if in text input to allow natural flow
+        e.preventDefault();
+        state.lyricsLines.push({ time: audioPlayer.currentTime, text: '' });
+        renderLyrics();
+        const inputs = lyricsLinesContainer.querySelectorAll('.lyric-text-input');
+        if (inputs.length > 0) {
+            inputs[inputs.length - 1].focus();
+        }
+    }
+    
+    // Ctrl+S to save
+    if (e.ctrlKey && e.code === 'KeyS') {
+        e.preventDefault();
+        document.getElementById('save-lyrics').click();
+    }
+});
+
+// Audio timeupdate to highlight lyrics
+audioPlayer.addEventListener('timeupdate', () => {
+    const time = audioPlayer.currentTime;
+    const lines = document.querySelectorAll('.lyric-line');
+    
+    let activeIndex = -1;
+    for (let i = 0; i < state.lyricsLines.length; i++) {
+        if (time >= state.lyricsLines[i].time) {
+            activeIndex = i;
+        } else {
+            break;
+        }
+    }
+    
+    lines.forEach((line, idx) => {
+        if (idx === activeIndex) {
+            line.classList.add('active');
+            // Auto scroll (basic)
+            line.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else {
+            line.classList.remove('active');
+        }
+    });
+});

@@ -1,0 +1,61 @@
+[package]
+name = "ceca"
+version = "0.1.0"
+edition = "2021"
+description = "Music library organizer with web frontend"
+
+[dependencies]
+# Web framework
+axum = { version = "0.8", features = ["multipart"] }
+tokio = { version = "1", features = ["full"] }
+tower-http = { version = "0.6", features = ["fs", "cors", "trace"] }
+tower = "0.5"
+
+# Database
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+
+# HTTP client (for lrclib.net)
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+
+# Audio metadata
+lofty = { version = "0.22" }
+
+# Image processing
+image = "0.25"
+
+# Archive handling
+zip = "2"
+
+# File system
+walkdir = "2"
+tempfile = "3"
+notify = { version = "7", features = ["macos_fsevent"] }
+
+# CLI
+clap = { version = "4", features = ["derive"] }
+
+# Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Error handling
+anyhow = "1"
+thiserror = "2"
+
+# Misc
+uuid = { version = "1", features = ["v4"] }
+mime_guess = "2"
+percent-encoding = "2"
+rust-embed = { version = "8", features = ["mime-guess"] }
+tokio-stream = "0.1"
+futures = "0.3"
+sanitize-filename = "0.6"
+
+[profile.release]
+opt-level = 3
+lto = true

@@ -1,0 +1,9 @@
+pub mod error;
+pub mod config;
+pub mod db;
+pub mod metadata;
+pub mod transcoder;
+pub mod cover;
+pub mod lyrics;
+pub mod organizer;
+pub mod web;

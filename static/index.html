@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Ceca - Music Library Organizer" />
+    <title>Ceca</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,300;8..144,400;8..144,500;8..144,600;8..144,700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <!-- Navigation Rail -->
+    <nav class="nav-rail" id="nav-rail">
+      <div class="nav-header">
+        <span
+          class="material-symbols-outlined"
+          style="font-size: 32px; color: var(--md-sys-color-primary)"
+          >music_note</span
+        >
+        <span class="nav-brand title-medium">Ceca</span>
+      </div>
+
+      <div class="nav-items">
+        <a class="nav-item active" data-view="library" href="#library">
+          <div class="nav-indicator">
+            <span class="material-symbols-outlined">library_music</span>
+          </div>
+          <span class="nav-label label-medium">Library</span>
+        </a>
+        <a class="nav-item" data-view="import" href="#import">
+          <div class="nav-indicator">
+            <span class="material-symbols-outlined">upload</span>
+          </div>
+          <span class="nav-label label-medium">Import</span>
+        </a>
+        <a class="nav-item" data-view="search" href="#search">
+          <div class="nav-indicator">
+            <span class="material-symbols-outlined">search</span>
+          </div>
+          <span class="nav-label label-medium">Search</span>
+        </a>
+      </div>
+    </nav>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <!-- Library View -->
+      <div class="view active" id="view-library">
+        <div class="view-header">
+          <h1 class="headline-medium">Your Library</h1>
+          <div class="stats-bar body-medium text-variant" id="library-stats">
+            Loading...
+          </div>
+        </div>
+
+        <div
+          id="recent-albums-section"
+          style="display: none; margin-bottom: 32px"
+        >
+          <h2 class="title-large" style="margin-bottom: 16px">
+            Recently Added (Current Session)
+          </h2>
+          <div class="album-grid" id="recent-albums-content"></div>
+        </div>
+
+        <h2
+          class="title-large"
+          style="margin-bottom: 16px"
+          id="all-albums-heading"
+        >
+          All Albums
+        </h2>
+        <div class="album-grid" id="library-content">
+          <div class="loading-state">
+            <div class="progress-circular"></div>
+            <span class="body-large text-variant">Loading library...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Album Detail View -->
+      <div class="view" id="view-album">
+        <div class="view-header">
+          <button
+            class="icon-button"
+            onclick="window.location.hash = 'library'"
+            title="Back"
+          >
+            <span class="material-symbols-outlined">arrow_back</span>
+          </button>
+          <h1 class="headline-medium">Album</h1>
+        </div>
+        <div id="album-detail-content"></div>
+      </div>
+
+      <!-- Import View -->
+      <div class="view" id="view-import">
+        <div class="view-header">
+          <h1 class="headline-medium">Import Music</h1>
+        </div>
+        <div class="import-container">
+          <div class="drop-zone" id="drop-zone">
+            <span class="material-symbols-outlined drop-icon"
+              >cloud_upload</span
+            >
+            <h2 class="title-large">Drop your music here</h2>
+            <p class="body-medium text-variant">
+              Supports MP3, FLAC, OGG, M4A, WAV, ZIP archives, and directories
+            </p>
+            <div
+              style="
+                display: flex;
+                gap: 16px;
+                margin-top: 16px;
+                justify-content: center;
+              "
+            >
+              <button class="button-filled" id="btn-browse-files">
+                <span class="material-symbols-outlined">description</span>
+                Browse Files
+              </button>
+              <button class="button-filled" id="btn-browse-folders">
+                <span class="material-symbols-outlined">folder_open</span>
+                Browse Folders
+              </button>
+            </div>
+            <input
+              type="file"
+              id="file-input"
+              multiple
+              accept=".mp3,.flac,.ogg,.opus,.m4a,.wav,.wma,.aac,.aiff,.zip"
+              style="display: none"
+            />
+            <input
+              type="file"
+              id="folder-input"
+              multiple
+              webkitdirectory
+              directory
+              style="display: none"
+            />
+          </div>
+
+          <div
+            class="youtube-import-container"
+            id="youtube-zone"
+            style="
+              margin-top: 24px;
+              padding: 32px 24px;
+              background: var(--md-sys-color-surface-container-low);
+              border-radius: 28px;
+              display: flex;
+              flex-direction: column;
+              align-items: center;
+              gap: 16px;
+              border: 1px solid var(--md-sys-color-outline-variant);
+              position: relative;
+              overflow: hidden;
+            "
+          >
+            <div
+              style="
+                position: absolute;
+                top: -50px;
+                right: -50px;
+                width: 200px;
+                height: 200px;
+                background: radial-gradient(
+                  circle,
+                  rgba(255, 0, 0, 0.1) 0%,
+                  transparent 70%
+                );
+                border-radius: 50%;
+                pointer-events: none;
+              "
+            ></div>
+            <div
+              style="display: flex; align-items: center; gap: 12px; z-index: 1"
+            >
+              <span
+                class="material-symbols-outlined"
+                style="font-size: 32px; color: #ff4a4a"
+                >youtube_activity</span
+              >
+              <h2 class="headline-small">Import from YouTube</h2>
+            </div>
+            <p
+              class="body-medium text-variant"
+              style="
+                text-align: center;
+                max-width: 460px;
+                z-index: 1;
+                margin-bottom: 8px;
+              "
+            >
+              Paste a video or playlist URL below. We'll automatically download,
+              transcode to Opus, and process the metadata.
+            </p>
+            <div
+              class="youtube-input-wrapper"
+              style="
+                display: flex;
+                width: 100%;
+                max-width: 600px;
+                background: var(--md-sys-color-surface-container-high);
+                border-radius: 28px;
+                padding: 6px 6px 6px 24px;
+                align-items: center;
+                transition: all 0.2s cubic-bezier(0.2, 0, 0, 1);
+                z-index: 1;
+              "
+            >
+              <span
+                class="material-symbols-outlined text-variant"
+                style="margin-right: 12px"
+                >link</span
+              >
+              <input
+                type="text"
+                id="youtube-url"
+                placeholder="https://youtube.com/watch?v=..."
+                style="
+                  flex: 1;
+                  border: none;
+                  background: transparent;
+                  color: var(--md-sys-color-on-surface);
+                  outline: none;
+                  font-size: 16px;
+                  min-width: 0;
+                "
+              />
+              <button
+                class="button-filled"
+                id="btn-youtube-download"
+                style="
+                  border-radius: 22px;
+                  padding: 0 28px;
+                  height: 44px;
+                  margin-left: 8px;
+                  font-weight: 500;
+                "
+              >
+                <span class="material-symbols-outlined">download</span>
+                Download
+              </button>
+            </div>
+          </div>
+
+          <div class="import-status hidden" id="import-status">
+            <div class="progress-container">
+              <div class="progress-bar">
+                <div class="progress-fill" id="import-progress"></div>
+              </div>
+            </div>
+            <div
+              class="import-details body-medium text-variant"
+              id="import-details"
+            >
+              Processing...
+            </div>
+          </div>
+
+          <div
+            class="review-container hidden"
+            id="review-container"
+            style="margin-top: 24px"
+          >
+            <div
+              style="
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                margin-bottom: 16px;
+              "
+            >
+              <h2 class="title-large">Review Metadata</h2>
+              <button class="button-filled" id="start-processing-btn">
+                <span class="material-symbols-outlined">play_arrow</span>
+                Start Processing
+              </button>
+            </div>
+            <p class="body-medium text-variant" style="margin-bottom: 16px">
+              Please fill in missing metadata before processing files.
+            </p>
+            <div
+              id="review-list"
+              style="display: flex; flex-direction: column; gap: 16px"
+            ></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Search View -->
+      <div class="view" id="view-search">
+        <div class="view-header">
+          <h1 class="headline-medium">Search</h1>
+        </div>
+        <div class="search-container">
+          <div class="search-bar">
+            <span class="material-symbols-outlined">search</span>
+            <input
+              type="text"
+              id="search-input"
+              placeholder="Search tracks, artists, albums..."
+              class="search-input body-large"
+            />
+          </div>
+          <div id="search-results">
+            <div class="empty-state body-large text-variant">
+              Type to start searching...
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Metadata Editor Dialog -->
+    <dialog class="metadata-dialog" id="metadata-dialog">
+      <form id="metadata-form" class="dialog-content">
+        <h2 class="title-large">Edit Metadata</h2>
+        <input type="hidden" id="meta-type" />
+        <input type="hidden" id="meta-id" />
+
+        <div class="cover-editor" id="cover-editor" style="display: none">
+          <img
+            id="meta-cover-preview"
+            class="cover-preview"
+            alt="Album Cover"
+          />
+          <div class="cover-overlay">
+            <span class="material-symbols-outlined">photo_camera</span>
+            <span class="body-medium">Click to change</span>
+          </div>
+          <input
+            type="file"
+            id="cover-input"
+            accept="image/*"
+            style="display: none"
+          />
+        </div>
+
+        <div class="form-field">
+          <label class="label-medium" for="meta-title">Title</label>
+          <input
+            type="text"
+            id="meta-title"
+            class="text-field"
+            placeholder="Title"
+          />
+        </div>
+
+        <div class="form-field" id="field-artist" style="display: none">
+          <label class="label-medium" for="meta-artist">Artist</label>
+          <input
+            type="text"
+            id="meta-artist"
+            class="text-field"
+            placeholder="Artist"
+          />
+        </div>
+
+        <div class="form-field" id="field-album" style="display: none">
+          <label class="label-medium" for="meta-album">Album</label>
+          <input
+            type="text"
+            id="meta-album"
+            class="text-field"
+            placeholder="Album"
+          />
+        </div>
+
+        <div class="form-field" id="field-track">
+          <label class="label-medium" for="meta-track">Track Number</label>
+          <input
+            type="number"
+            id="meta-track"
+            class="text-field"
+            placeholder="Track #"
+          />
+        </div>
+
+        <div class="form-field" id="field-year">
+          <label class="label-medium" for="meta-year">Year</label>
+          <input
+            type="number"
+            id="meta-year"
+            class="text-field"
+            placeholder="Year"
+          />
+        </div>
+
+        <div class="dialog-actions">
+          <button type="button" class="button-text" id="meta-cancel">
+            Cancel
+          </button>
+          <button type="submit" class="button-filled">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Lyrics Editor (Full-screen overlay) -->
+    <div class="lyrics-editor hidden" id="lyrics-editor">
+      <div class="lyrics-header">
+        <button class="icon-button" id="close-lyrics" title="Close">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+        <h2 class="title-large">Lyrics Editor</h2>
+        <div class="lyrics-header-actions">
+          <button class="button-outlined" id="refetch-lyrics">
+            <span class="material-symbols-outlined" id="refetch-lyrics-icon"
+              >sync</span
+            >
+            <span
+              class="progress-circular hidden"
+              id="refetch-lyrics-spinner"
+              style="
+                width: 18px;
+                height: 18px;
+                border-width: 2px;
+                margin-right: 8px;
+              "
+            ></span>
+            Refetch
+          </button>
+          <button class="button-outlined" id="add-lyrics-line">
+            <span class="material-symbols-outlined">add</span>
+            Add Line
+          </button>
+          <button class="button-filled" id="save-lyrics">
+            <span class="material-symbols-outlined">save</span>
+            Save
+          </button>
+        </div>
+      </div>
+
+      <div class="lyrics-body">
+        <!-- Left: Player -->
+        <div class="lyrics-player-panel">
+          <div class="lyrics-album-art" id="lyrics-album-art"></div>
+          <div class="lyrics-track-info">
+            <div class="title-large" id="lyrics-track-title">Track Title</div>
+            <div class="body-medium text-variant" id="lyrics-track-artist">
+              Artist
+            </div>
+          </div>
+          <audio id="lyrics-audio" preload="auto"></audio>
+          <div class="audio-controls">
+            <div
+              class="playback-buttons"
+              style="
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                flex-direction: row;
+              "
+            >
+              <button
+                class="icon-button"
+                id="lyrics-rewind-btn"
+                onclick="
+                  document.getElementById('lyrics-audio').currentTime -= 1
+                "
+                title="Rewind 1s"
+                style="font-size: 0.8rem; font-weight: bold"
+              >
+                -1s
+              </button>
+              <button
+                class="icon-button play-btn"
+                id="lyrics-play-btn"
+                onclick="togglePlay()"
+              >
+                <span class="material-symbols-outlined">play_arrow</span>
+              </button>
+              <button
+                class="icon-button"
+                id="lyrics-forward-btn"
+                onclick="
+                  document.getElementById('lyrics-audio').currentTime += 1
+                "
+                title="Forward 1s"
+                style="font-size: 0.8rem; font-weight: bold"
+              >
+                +1s
+              </button>
+            </div>
+            <div class="audio-progress-container">
+              <span class="body-small" id="audio-current-time">00:00</span>
+              <input
+                type="range"
+                class="audio-slider"
+                id="audio-slider"
+                min="0"
+                max="100"
+                value="0"
+              />
+              <span class="body-small" id="audio-total-time">00:00</span>
+            </div>
+          </div>
+          <div class="lyrics-shortcuts body-small text-variant">
+            <div><kbd>Space</kbd> Play / Pause</div>
+            <div><kbd>Enter</kbd> Add line at current time</div>
+            <div><kbd>Ctrl+S</kbd> Save lyrics</div>
+          </div>
+        </div>
+
+        <!-- Right: Lyrics Lines -->
+        <div class="lyrics-lines-panel">
+          <div class="lyrics-lines-header">
+            <span class="label-large">Time</span>
+            <span class="label-large" style="flex: 1">Text</span>
+            <span class="label-large">Actions</span>
+          </div>
+          <div class="lyrics-lines-container" id="lyrics-lines-container">
+            <div class="empty-state body-large text-variant">
+              No lyrics yet. Click "Add Line" or press Enter to start.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Global drag overlay -->
+    <div class="drag-overlay hidden" id="drag-overlay">
+      <div class="drag-overlay-content">
+        <span class="material-symbols-outlined" style="font-size: 64px"
+          >cloud_upload</span
+        >
+        <h2 class="title-large">Drop files to import</h2>
+      </div>
+    </div>
+
+    <!-- Snackbar / Toast -->
+    <div class="snackbar" id="snackbar"></div>
+
+    <script src="/app.js"></script>
+    <script>
+      // Audio player controls
+      const audioEl = document.getElementById("lyrics-audio");
+      const slider = document.getElementById("audio-slider");
+      const currentTimeEl = document.getElementById("audio-current-time");
+      const totalTimeEl = document.getElementById("audio-total-time");
+      const playBtn = document.getElementById("lyrics-play-btn");
+
+      function togglePlay() {
+        if (audioEl.paused) {
+          audioEl.play();
+          playBtn.querySelector("span").textContent = "pause";
+        } else {
+          audioEl.pause();
+          playBtn.querySelector("span").textContent = "play_arrow";
+        }
+      }
+
+      audioEl.addEventListener("loadedmetadata", () => {
+        slider.max = Math.floor(audioEl.duration);
+        totalTimeEl.textContent = formatTime(audioEl.duration);
+      });
+
+      audioEl.addEventListener("timeupdate", () => {
+        slider.value = Math.floor(audioEl.currentTime);
+        currentTimeEl.textContent = formatTime(audioEl.currentTime);
+      });
+
+      slider.addEventListener("input", () => {
+        audioEl.currentTime = slider.value;
+      });
+
+      audioEl.addEventListener("play", () => {
+        playBtn.querySelector("span").textContent = "pause";
+      });
+      audioEl.addEventListener("pause", () => {
+        playBtn.querySelector("span").textContent = "play_arrow";
+      });
+
+      // Global drag & drop overlay
+      let dragCounter = 0;
+      document.addEventListener("dragenter", (e) => {
+        e.preventDefault();
+        dragCounter++;
+        document.getElementById("drag-overlay").classList.remove("hidden");
+      });
+      document.addEventListener("dragleave", (e) => {
+        e.preventDefault();
+        dragCounter--;
+        if (dragCounter <= 0) {
+          dragCounter = 0;
+          document.getElementById("drag-overlay").classList.add("hidden");
+        }
+      });
+      document.addEventListener("dragover", (e) => e.preventDefault());
+      document.addEventListener("drop", async (e) => {
+        e.preventDefault();
+        dragCounter = 0;
+        document.getElementById("drag-overlay").classList.add("hidden");
+        if (e.dataTransfer) {
+          window.location.hash = "import";
+          const files = await window.getFilesFromDataTransfer(e.dataTransfer);
+          if (files.length > 0) {
+            setTimeout(() => window.handleFiles(files), 100);
+          }
+        }
+      });
+    </script>
+  </body>
+</html>
