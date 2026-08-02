@@ -255,8 +255,9 @@ pub async fn refetch_lyrics(State(state): State<Arc<AppState>>, AxumPath(id): Ax
     let artist = org.db.get_artist(album.artist_id).map_err(|_| StatusCode::NOT_FOUND)?;
     
     let duration = track.duration_secs.unwrap_or(0.0);
+    let album_query = if album.is_singles { None } else { Some(album.title.as_str()) };
     
-    let lyrics = crate::lyrics::fetch_lyrics(&artist.name, &track.title, &album.title, duration)
+    let lyrics = crate::lyrics::fetch_lyrics(&artist.name, &track.title, album_query, duration)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .ok_or(StatusCode::NOT_FOUND)?;

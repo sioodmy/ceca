@@ -31,15 +31,21 @@ struct LrclibResponse {
     synced_lyrics: Option<String>,
 }
 
-pub async fn fetch_lyrics(artist: &str, title: &str, album: &str, duration_secs: f64) -> Result<Option<SyncedLyrics>> {
+pub async fn fetch_lyrics(artist: &str, title: &str, album: Option<&str>, duration_secs: f64) -> Result<Option<SyncedLyrics>> {
     let client = reqwest::Client::new();
-    let resp = client
-        .get("https://lrclib.net/api/get")
+    let mut req = client.get("https://lrclib.net/api/get")
         .query(&[
             ("artist_name", artist),
             ("track_name", title),
-            ("album_name", album),
-        ])
+        ]);
+        
+    if let Some(a) = album {
+        if !a.is_empty() {
+            req = req.query(&[("album_name", a)]);
+        }
+    }
+    
+    let resp = req
         .query(&[("duration", &format!("{:.0}", duration_secs))])
         .header("User-Agent", "ceca/0.1.0 (https://github.com/ceca)")
         .send()

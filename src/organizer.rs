@@ -135,7 +135,8 @@ impl Organizer {
         let lyrics_path = dest_dir.join(&lyrics_filename);
         
         if !lyrics_path.exists() {
-            if let Ok(Some(lyrics)) = fetch_lyrics(artist_name, track_title, album_title, meta.duration_secs.unwrap_or(0.0)).await {
+            let album_query = if is_single { None } else { Some(album_title.as_str()) };
+            if let Ok(Some(lyrics)) = fetch_lyrics(artist_name, track_title, album_query, meta.duration_secs.unwrap_or(0.0)).await {
                 if save_lyrics(&lyrics, &lyrics_path).is_ok() {
                     lyrics_rel_path = Some(lyrics_path.strip_prefix(&self.library_dir)?.to_str().unwrap().to_string());
                 }

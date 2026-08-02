@@ -211,7 +211,8 @@ async function loadAlbumDetails(id) {
         
         tracks.forEach(track => {
             html += `
-                <div class="track-item">
+                <div class="track-item" draggable="true" data-id="${track.id}">
+                    <span class="material-symbols-outlined drag-handle" style="cursor: grab; color: var(--md-sys-color-on-surface-variant); margin-right: 8px;">drag_indicator</span>
                     <div class="track-number">${track.track_number || ''}</div>
                     <div class="track-title title-medium">${track.title}</div>
                     <div class="track-duration body-medium text-variant">${formatTime(track.duration_secs)}</div>
@@ -232,6 +233,96 @@ async function loadAlbumDetails(id) {
         
         html += `</div>`;
         container.innerHTML = html;
+        
+        // Setup drag and drop for tracks
+        const trackList = container.querySelector('.track-list');
+        const trackItems = trackList.querySelectorAll('.track-item');
+        
+        let draggedItem = null;
+        
+        trackItems.forEach(item => {
+            item.addEventListener('dragstart', function(e) {
+                draggedItem = this;
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', this.dataset.id);
+                setTimeout(() => this.style.opacity = '0.5', 0);
+            });
+            
+            item.addEventListener('dragend', function() {
+                this.style.opacity = '1';
+                trackItems.forEach(i => {
+                    i.style.borderTop = 'none';
+                    i.style.borderBottom = 'none';
+                });
+            });
+            
+            item.addEventListener('dragover', function(e) {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                
+                const bounding = this.getBoundingClientRect();
+                const offset = bounding.y + (bounding.height / 2);
+                
+                if (e.clientY - offset > 0) {
+                    this.style.borderTop = 'none';
+                    this.style.borderBottom = '2px solid var(--md-sys-color-primary)';
+                } else {
+                    this.style.borderTop = '2px solid var(--md-sys-color-primary)';
+                    this.style.borderBottom = 'none';
+                }
+            });
+            
+            item.addEventListener('dragleave', function() {
+                this.style.borderTop = 'none';
+                this.style.borderBottom = 'none';
+            });
+            
+            item.addEventListener('drop', async function(e) {
+                e.preventDefault();
+                this.style.borderTop = 'none';
+                this.style.borderBottom = 'none';
+                
+                if (this === draggedItem) return;
+                
+                const bounding = this.getBoundingClientRect();
+                const offset = bounding.y + (bounding.height / 2);
+                
+                if (e.clientY - offset > 0) {
+                    this.after(draggedItem);
+                } else {
+                    this.before(draggedItem);
+                }
+                
+                // Update indexes and make API calls
+                const newItems = trackList.querySelectorAll('.track-item');
+                const updatePromises = [];
+                
+                newItems.forEach((node, index) => {
+                    const newTrackNum = index + 1;
+                    const id = node.dataset.id;
+                    const numElement = node.querySelector('.track-number');
+                    const oldTrackNum = parseInt(numElement.textContent) || 0;
+                    
+                    if (oldTrackNum !== newTrackNum) {
+                        numElement.textContent = newTrackNum;
+                        // Just update track_number, don't send title because we don't have it easily available, wait, the API accepts Option
+                        updatePromises.push(API.put(`/tracks/${id}`, {
+                            track_number: newTrackNum
+                        }));
+                    }
+                });
+                
+                if (updatePromises.length > 0) {
+                    try {
+                        await Promise.all(updatePromises);
+                        showToast('Track order updated successfully');
+                    } catch (error) {
+                        console.error(error);
+                        showToast('Failed to update track order');
+                    }
+                }
+            });
+        });
         
     } catch (e) {
         console.error(e);
