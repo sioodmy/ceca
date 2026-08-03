@@ -300,11 +300,21 @@ pub async fn import_files(State(state): State<Arc<AppState>>, mut multipart: Mul
     };
     
     let new_dir = library_dir.join("new");
+    let _ = tokio::fs::create_dir_all(&new_dir).await;
     
     while let Ok(Some(mut field)) = multipart.next_field().await {
         if let Some(filename) = field.file_name() {
             let filename = filename.to_string();
+            if filename.contains("..") {
+                continue;
+            }
             let file_path = new_dir.join(&filename);
+            if !file_path.starts_with(&new_dir) {
+                continue;
+            }
+            if let Some(parent) = file_path.parent() {
+                let _ = tokio::fs::create_dir_all(parent).await;
+            }
             if let Ok(mut f) = tokio::fs::File::create(&file_path).await {
                 use tokio::io::AsyncWriteExt;
                 while let Ok(Some(chunk)) = field.chunk().await {
@@ -420,6 +430,18 @@ pub struct NewFileMeta {
     pub meta: AudioMeta,
 }
 
+fn get_new_file_path(new_dir: &std::path::Path, filename: &str) -> Option<std::path::PathBuf> {
+    if filename.contains("..") {
+        return None;
+    }
+    let path = new_dir.join(filename);
+    if path.starts_with(new_dir) {
+        Some(path)
+    } else {
+        None
+    }
+}
+
 pub async fn list_new_files(State(state): State<Arc<AppState>>) -> Result<Json<Vec<NewFileMeta>>, StatusCode> {
     let library_dir = {
         let org = state.organizer.lock().await;
@@ -431,12 +453,12 @@ pub async fn list_new_files(State(state): State<Arc<AppState>>) -> Result<Json<V
     }
     
     let mut files = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(&new_dir) {
-        for entry in entries.filter_map(|e| e.ok()) {
-            let path = entry.path();
-            if crate::metadata::is_audio_file(&path) {
-                let filename = path.file_name().unwrap().to_string_lossy().to_string();
-                let meta = crate::metadata::read_metadata(&path).unwrap_or_default();
+    for entry in walkdir::WalkDir::new(&new_dir).into_iter().filter_map(|e| e.ok()) {
+        let path = entry.path();
+        if entry.file_type().is_file() && crate::metadata::is_audio_file(path) {
+            if let Ok(rel_path) = path.strip_prefix(&new_dir) {
+                let filename = rel_path.to_string_lossy().to_string();
+                let meta = crate::metadata::read_metadata(path).unwrap_or_default();
                 files.push(NewFileMeta { filename, meta });
             }
         }
@@ -449,16 +471,12 @@ pub async fn update_new_file(
     AxumPath(filename): AxumPath<String>,
     Json(meta): Json<AudioMeta>,
 ) -> Result<StatusCode, StatusCode> {
-    if filename.contains('/') || filename.contains('\\') || filename == ".." {
-        return Err(StatusCode::BAD_REQUEST);
-    }
-    
     let library_dir = {
         let org = state.organizer.lock().await;
         org.library_dir.clone()
     };
     let new_dir = library_dir.join("new");
-    let path = new_dir.join(filename);
+    let path = get_new_file_path(&new_dir, &filename).ok_or(StatusCode::BAD_REQUEST)?;
     
     if path.exists() && crate::metadata::is_audio_file(&path) {
         if crate::metadata::write_metadata(&path, &meta).is_ok() {
@@ -472,16 +490,12 @@ pub async fn delete_new_file(
     State(state): State<Arc<AppState>>,
     AxumPath(filename): AxumPath<String>,
 ) -> Result<StatusCode, StatusCode> {
-    if filename.contains('/') || filename.contains('\\') || filename == ".." {
-        return Err(StatusCode::BAD_REQUEST);
-    }
-    
     let library_dir = {
         let org = state.organizer.lock().await;
         org.library_dir.clone()
     };
     let new_dir = library_dir.join("new");
-    let path = new_dir.join(filename);
+    let path = get_new_file_path(&new_dir, &filename).ok_or(StatusCode::BAD_REQUEST)?;
     
     if path.exists() {
         if std::fs::remove_file(&path).is_ok() {

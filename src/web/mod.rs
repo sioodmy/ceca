@@ -102,7 +102,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/import", post(api::import_files))
         .route("/import/youtube", post(api::import_youtube))
         .route("/new_files", get(api::list_new_files))
-        .route("/new_files/{filename}", put(api::update_new_file).delete(api::delete_new_file))
+        .route("/new_files/{*filename}", put(api::update_new_file).delete(api::delete_new_file))
         .route("/process", post(api::process_new))
         .route("/process/status", get(api::get_process_status))
         

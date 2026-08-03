@@ -560,10 +560,18 @@ window.getFilesFromDataTransfer = async function(dt) {
         }
     }
     
-    async function readEntry(entry) {
+    async function readEntry(entry, path = '') {
         if (entry.isFile) {
             return new Promise(resolve => {
                 entry.file(file => {
+                    const fullPath = path ? `${path}/${file.name}` : file.name;
+                    try {
+                        Object.defineProperty(file, 'webkitRelativePath', {
+                            value: fullPath,
+                            writable: false,
+                            configurable: true
+                        });
+                    } catch(e) {}
                     files.push(file);
                     resolve();
                 });
@@ -582,14 +590,15 @@ window.getFilesFromDataTransfer = async function(dt) {
             
             await readBatch();
             
+            const dirPath = path ? `${path}/${entry.name}` : entry.name;
             for (const child of allEntries) {
-                await readEntry(child);
+                await readEntry(child, dirPath);
             }
         }
     }
     
     for (const entry of entries) {
-        await readEntry(entry);
+        await readEntry(entry, '');
     }
     
     return files.length > 0 ? files : Array.from(dt.files);
@@ -606,7 +615,9 @@ window.handleFiles = async function(files) {
     
     const formData = new FormData();
     for (let i = 0; i < files.length; i++) {
-        formData.append('files', files[i]);
+        const file = files[i];
+        const relPath = file.webkitRelativePath || file.name;
+        formData.append('files', file, relPath);
     }
     
     try {
@@ -678,9 +689,9 @@ async function loadReviewFiles() {
                             <span class="body-small text-variant">Album</span>
                             <div style="display: flex; align-items: center; gap: 8px;">
                                 <input type="text" class="text-field" id="rev-album-${idx}" placeholder="Album" value="${m.album || ''}" ${isSingle ? 'disabled style="opacity: 0.5;"' : ''}>
-                                <label style="display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; margin-bottom: 0;" class="body-small text-variant">
+                                <label class="m3-checkbox">
                                     <input type="checkbox" id="rev-single-${idx}" ${isSingle ? 'checked' : ''} onchange="toggleSingleRelease(${idx})">
-                                    Single release
+                                    <span>Single release</span>
                                 </label>
                             </div>
                         </div>

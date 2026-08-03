@@ -938,3 +938,74 @@ button {
         text-align: center;
     }
 }
+
+/* M3 Checkbox Component */
+.m3-checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    user-select: none;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--md-sys-color-on-surface);
+    transition: color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard);
+}
+
+.m3-checkbox input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    border: 2px solid var(--md-sys-color-outline);
+    border-radius: var(--md-sys-shape-corner-extra-small);
+    background-color: transparent;
+    cursor: pointer;
+    margin: 0;
+    display: grid;
+    place-content: center;
+    position: relative;
+    outline: none;
+    flex-shrink: 0;
+    transition: background-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard),
+                border-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard),
+                box-shadow var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard);
+}
+
+.m3-checkbox input[type="checkbox"]::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+    transform: scale(0);
+    transform-origin: center;
+    transition: transform var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard);
+    background-color: var(--md-sys-color-on-primary);
+}
+
+.m3-checkbox:hover input[type="checkbox"] {
+    border-color: var(--md-sys-color-on-surface);
+    box-shadow: 0 0 0 8px rgba(208, 188, 255, 0.08);
+}
+
+.m3-checkbox input[type="checkbox"]:checked {
+    background-color: var(--md-sys-color-primary);
+    border-color: var(--md-sys-color-primary);
+}
+
+.m3-checkbox input[type="checkbox"]:checked::before {
+    transform: scale(1);
+}
+
+.m3-checkbox:hover input[type="checkbox"]:checked {
+    box-shadow: 0 0 0 8px rgba(208, 188, 255, 0.15);
+}
+
+.m3-checkbox input[type="checkbox"]:focus-visible {
+    box-shadow: 0 0 0 8px rgba(208, 188, 255, 0.2);
+}
+
+.m3-checkbox input[type="checkbox"]:disabled {
+    opacity: 0.38;
+    cursor: not-allowed;
+}
