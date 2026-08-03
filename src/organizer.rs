@@ -57,7 +57,7 @@ impl Organizer {
         });
         
         let album_name = meta.album.as_deref();
-        let is_single = album_name.is_none() || album_name == Some(track_title) || album_name.map_or(false, |a| a.ends_with(" - Single"));
+        let is_single = album_name.is_none() || album_name.map_or(true, |a| a.trim().is_empty()) || album_name.map_or(false, |a| a.ends_with(" - Single"));
         
         let album_title_string = if is_single {
             format!("{} Singles", artist_name)
@@ -328,7 +328,7 @@ impl Organizer {
                         
                     let track_title = meta.title.as_deref().unwrap_or("Unknown Title");
                     let album_name = meta.album.as_deref();
-                    let is_single = album_name.is_none() || album_name == Some(track_title) || album_name.map_or(false, |a| a.ends_with(" - Single"));
+                    let is_single = album_name.is_none() || album_name.map_or(true, |a| a.trim().is_empty()) || album_name.map_or(false, |a| a.ends_with(" - Single"));
                     
                     let album_title_string = if is_single {
                         format!("{} Singles", artist_name)

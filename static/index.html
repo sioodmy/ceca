@@ -370,12 +370,19 @@
 
         <div class="form-field" id="field-album" style="display: none">
           <label class="label-medium" for="meta-album">Album</label>
-          <input
-            type="text"
-            id="meta-album"
-            class="text-field"
-            placeholder="Album"
-          />
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <input
+              type="text"
+              id="meta-album"
+              class="text-field"
+              placeholder="Album"
+              style="flex: 1;"
+            />
+            <label style="display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; margin-bottom: 0;" class="body-small text-variant">
+              <input type="checkbox" id="meta-single" onchange="toggleMetaSingleRelease()" />
+              Single release
+            </label>
+          </div>
         </div>
 
         <div class="form-field" id="field-track">

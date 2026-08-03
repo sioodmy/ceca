@@ -628,6 +628,20 @@ window.handleFiles = async function(files) {
     }
 }
 
+window.toggleSingleRelease = function(idx) {
+    const albumInput = document.getElementById(`rev-album-${idx}`);
+    const isSingleChecked = document.getElementById(`rev-single-${idx}`).checked;
+    albumInput.disabled = isSingleChecked;
+    albumInput.style.opacity = isSingleChecked ? '0.5' : '1.0';
+};
+
+window.toggleMetaSingleRelease = function() {
+    const albumInput = document.getElementById('meta-album');
+    const isSingleChecked = document.getElementById('meta-single').checked;
+    albumInput.disabled = isSingleChecked;
+    albumInput.style.opacity = isSingleChecked ? '0.5' : '1.0';
+};
+
 async function loadReviewFiles() {
 
     const reviewContainer = document.getElementById('review-container');
@@ -645,12 +659,13 @@ async function loadReviewFiles() {
         
         files.forEach((f, idx) => {
             const m = f.meta;
+            const isSingle = !m.album || m.album.trim() === '' || m.album.endsWith(' - Single');
             const el = document.createElement('div');
             el.className = 'review-item card';
             el.innerHTML = `
                 <div class="card-content">
                     <h3 class="title-medium" style="word-break: break-all;">${f.filename}</h3>
-                    <div style="display:flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: flex-end;">
+                    <div style="display:flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; align-items: flex-end;">
                         <label style="display: flex; flex-direction: column; gap: 4px;">
                             <span class="body-small text-variant">Title</span>
                             <input type="text" class="text-field" id="rev-title-${idx}" placeholder="Title" value="${m.title || ''}">
@@ -659,10 +674,16 @@ async function loadReviewFiles() {
                             <span class="body-small text-variant">Artist</span>
                             <input type="text" class="text-field" id="rev-artist-${idx}" placeholder="Artist" value="${m.artist || ''}">
                         </label>
-                        <label style="display: flex; flex-direction: column; gap: 4px;">
+                        <div style="display: flex; flex-direction: column; gap: 4px;">
                             <span class="body-small text-variant">Album</span>
-                            <input type="text" class="text-field" id="rev-album-${idx}" placeholder="Album" value="${m.album || ''}">
-                        </label>
+                            <div style="display: flex; align-items: center; gap: 8px;">
+                                <input type="text" class="text-field" id="rev-album-${idx}" placeholder="Album" value="${m.album || ''}" ${isSingle ? 'disabled style="opacity: 0.5;"' : ''}>
+                                <label style="display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; margin-bottom: 0;" class="body-small text-variant">
+                                    <input type="checkbox" id="rev-single-${idx}" ${isSingle ? 'checked' : ''} onchange="toggleSingleRelease(${idx})">
+                                    Single release
+                                </label>
+                            </div>
+                        </div>
                         <div style="display: flex; gap: 8px; margin-bottom: 2px;">
                             <button class="button-outlined" onclick="saveReviewFile('${f.filename.replace(/'/g, "\\'")}', ${idx})">Save</button>
                             <button class="icon-button" style="color: var(--md-sys-color-error);" onclick="deleteReviewFile('${f.filename.replace(/'/g, "\\'")}')" title="Delete file">
@@ -681,10 +702,11 @@ async function loadReviewFiles() {
 }
 
 window.saveReviewFile = async function(filename, idx) {
+    const isSingle = document.getElementById(`rev-single-${idx}`).checked;
     const meta = {
         title: document.getElementById(`rev-title-${idx}`).value || null,
         artist: document.getElementById(`rev-artist-${idx}`).value || null,
-        album: document.getElementById(`rev-album-${idx}`).value || null,
+        album: isSingle ? null : (document.getElementById(`rev-album-${idx}`).value || null),
         album_artist: null,
         track_number: null,
         disc_number: null,
@@ -795,6 +817,11 @@ async function performSearch(query) {
     }
 }
 
+function sanitizeLyricText(text) {
+    if (!text) return '';
+    return text.replaceAll('"', '”');
+}
+
 // Lyrics Editor
 const lyricsEditorView = document.getElementById('lyrics-editor');
 const audioPlayer = document.getElementById('lyrics-audio');
@@ -823,7 +850,10 @@ async function openLyricsEditor(trackId) {
         try {
             const lyricsData = await API.get(`/tracks/${trackId}/lyrics`);
             if (lyricsData.lines) {
-                state.lyricsLines = lyricsData.lines;
+                state.lyricsLines = lyricsData.lines.map(line => ({
+                    ...line,
+                    text: sanitizeLyricText(line.text)
+                }));
             }
         } catch(e) {
             // No lyrics yet
@@ -862,7 +892,10 @@ document.getElementById('refetch-lyrics').onclick = async () => {
         }
         const lyricsData = await res.json();
         if (lyricsData.lines) {
-            state.lyricsLines = lyricsData.lines;
+            state.lyricsLines = lyricsData.lines.map(line => ({
+                ...line,
+                text: sanitizeLyricText(line.text)
+            }));
             renderLyrics();
             showToast('Lyrics refetched successfully');
         }
@@ -894,12 +927,15 @@ function renderLyrics() {
                 <span class="material-symbols-outlined">play_arrow</span>
             </button>
             <input type="text" class="lyric-time-input" value="${formatTime(line.time)}" data-index="${index}">
-            <input type="text" class="lyric-text-input" value="${line.text}" placeholder="Lyrics text..." data-index="${index}">
+            <input type="text" class="lyric-text-input" placeholder="Lyrics text..." data-index="${index}">
             <button class="icon-button delete-btn" title="Delete line" data-index="${index}">
                 <span class="material-symbols-outlined">delete</span>
             </button>
         `;
         
+        const textInput = el.querySelector('.lyric-text-input');
+        textInput.value = sanitizeLyricText(line.text);
+
         // Sync button
         el.querySelector('.sync-btn').onclick = () => {
             state.lyricsLines[index].time = audioPlayer.currentTime;
@@ -921,8 +957,17 @@ function renderLyrics() {
         };
         
         // Text input
-        el.querySelector('.lyric-text-input').oninput = (e) => {
-            state.lyricsLines[index].text = e.target.value;
+        textInput.oninput = (e) => {
+            const sanitized = sanitizeLyricText(e.target.value);
+            if (sanitized !== e.target.value) {
+                const start = e.target.selectionStart;
+                const end = e.target.selectionEnd;
+                e.target.value = sanitized;
+                if (start !== null && end !== null) {
+                    e.target.setSelectionRange(start, end);
+                }
+            }
+            state.lyricsLines[index].text = sanitized;
         };
         
         // Delete button
@@ -948,6 +993,10 @@ document.getElementById('add-lyrics-line').onclick = () => {
 document.getElementById('save-lyrics').onclick = async () => {
     try {
         state.lyricsLines.sort((a, b) => a.time - b.time);
+        state.lyricsLines = state.lyricsLines.map(line => ({
+            ...line,
+            text: sanitizeLyricText(line.text)
+        }));
         await API.put(`/tracks/${currentTrackId}/lyrics`, { lines: state.lyricsLines });
         showToast('Lyrics saved');
     } catch (e) {
