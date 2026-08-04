@@ -42,7 +42,7 @@ struct LrclibResponse {
     synced_lyrics: Option<String>,
 }
 
-pub async fn fetch_lyrics(artist: &str, title: &str, album: Option<&str>, duration_secs: f64) -> Result<Option<SyncedLyrics>> {
+pub async fn fetch_lyrics(artist: &str, title: &str, album: Option<&str>, duration_secs: Option<f64>) -> Result<Option<SyncedLyrics>> {
     let client = reqwest::Client::new();
     let mut req = client.get("https://lrclib.net/api/get")
         .query(&[
@@ -51,25 +51,62 @@ pub async fn fetch_lyrics(artist: &str, title: &str, album: Option<&str>, durati
         ]);
         
     if let Some(a) = album {
-        if !a.is_empty() {
-            req = req.query(&[("album_name", a)]);
+        if !a.trim().is_empty() {
+            req = req.query(&[("album_name", a.trim())]);
+        }
+    }
+
+    if let Some(d) = duration_secs {
+        if d > 0.0 {
+            req = req.query(&[("duration", &format!("{:.0}", d))]);
         }
     }
     
     let resp = req
-        .query(&[("duration", &format!("{:.0}", duration_secs))])
         .header("User-Agent", "ceca/0.1.0 (https://github.com/ceca)")
         .send()
         .await?;
 
-    if !resp.status().is_success() {
-        return Ok(None);
+    if resp.status().is_success() {
+        if let Ok(data) = resp.json::<LrclibResponse>().await {
+            if let Some(lrc) = data.synced_lyrics {
+                if !lrc.trim().is_empty() {
+                    return Ok(Some(parse_lrc(&lrc)));
+                }
+            }
+        }
     }
 
-    let data: LrclibResponse = resp.json().await?;
-    if let Some(lrc) = data.synced_lyrics {
-        return Ok(Some(parse_lrc(&lrc)));
+    // Fallback: search endpoint if get did not return synced lyrics
+    let mut search_req = client.get("https://lrclib.net/api/search")
+        .query(&[
+            ("artist_name", artist),
+            ("track_name", title),
+        ]);
+    if let Some(a) = album {
+        if !a.trim().is_empty() {
+            search_req = search_req.query(&[("album_name", a.trim())]);
+        }
     }
+
+    if let Ok(search_resp) = search_req
+        .header("User-Agent", "ceca/0.1.0 (https://github.com/ceca)")
+        .send()
+        .await
+    {
+        if search_resp.status().is_success() {
+            if let Ok(results) = search_resp.json::<Vec<LrclibResponse>>().await {
+                for item in results {
+                    if let Some(lrc) = item.synced_lyrics {
+                        if !lrc.trim().is_empty() {
+                            return Ok(Some(parse_lrc(&lrc)));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     Ok(None)
 }
 

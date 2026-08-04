@@ -146,17 +146,66 @@ pub async fn delete_album(State(state): State<Arc<AppState>>, AxumPath(id): Axum
 }
 
 // Tracks
-pub async fn get_track(State(state): State<Arc<AppState>>, AxumPath(id): AxumPath<i64>) -> Result<Json<crate::db::Track>, StatusCode> {
+pub async fn get_track(State(state): State<Arc<AppState>>, AxumPath(id): AxumPath<i64>) -> Result<Json<crate::db::TrackWithInfo>, StatusCode> {
     let org = state.organizer.lock().await;
-    org.db.get_track(id).map_err(|_| StatusCode::NOT_FOUND).map(Json)
+    org.db.get_track_with_info(id).map_err(|_| StatusCode::NOT_FOUND).map(Json)
 }
 
 #[derive(Deserialize)]
-pub struct UpdateTrack { title: Option<String>, track_number: Option<i32> }
+pub struct UpdateTrack {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub track_number: Option<i32>,
+    pub disc_number: Option<i32>,
+    pub year: Option<i32>,
+}
 
-pub async fn update_track(State(state): State<Arc<AppState>>, AxumPath(id): AxumPath<i64>, Json(payload): Json<UpdateTrack>) -> Result<StatusCode, StatusCode> {
+pub async fn update_track(
+    State(state): State<Arc<AppState>>,
+    AxumPath(id): AxumPath<i64>,
+    Json(payload): Json<UpdateTrack>,
+) -> Result<StatusCode, StatusCode> {
     let org = state.organizer.lock().await;
-    org.db.update_track_metadata(id, payload.title.as_deref(), payload.track_number).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let meta = crate::metadata::AudioMeta {
+        title: payload.title,
+        artist: payload.artist,
+        album: payload.album,
+        album_artist: None,
+        track_number: payload.track_number.map(|n| n as u32),
+        disc_number: payload.disc_number.map(|n| n as u32),
+        year: payload.year,
+        duration_secs: None,
+    };
+    org.update_track_full_metadata(id, meta).map_err(|e| {
+        tracing::error!("Failed to update track metadata: {}", e);
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+    Ok(StatusCode::OK)
+}
+
+#[derive(Deserialize)]
+pub struct TrackOrderItem {
+    pub id: i64,
+    pub track_number: i32,
+}
+
+#[derive(Deserialize)]
+pub struct ReorderTracksReq {
+    pub tracks: Vec<TrackOrderItem>,
+}
+
+pub async fn reorder_album_tracks(
+    State(state): State<Arc<AppState>>,
+    AxumPath(id): AxumPath<i64>,
+    Json(payload): Json<ReorderTracksReq>,
+) -> Result<StatusCode, StatusCode> {
+    let org = state.organizer.lock().await;
+    let orders: Vec<(i64, i32)> = payload.tracks.into_iter().map(|t| (t.id, t.track_number)).collect();
+    org.reorder_album_tracks(id, &orders).map_err(|e| {
+        tracing::error!("Failed to reorder album tracks: {}", e);
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
     Ok(StatusCode::OK)
 }
 
@@ -248,16 +297,52 @@ pub async fn delete_lyrics(State(state): State<Arc<AppState>>, AxumPath(id): Axu
     Ok(StatusCode::OK)
 }
 
-pub async fn refetch_lyrics(State(state): State<Arc<AppState>>, AxumPath(id): AxumPath<i64>) -> Result<Json<SyncedLyrics>, StatusCode> {
+#[derive(Deserialize, Default)]
+pub struct RefetchLyricsQuery {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub duration: Option<f64>,
+}
+
+pub async fn refetch_lyrics(
+    State(state): State<Arc<AppState>>,
+    AxumPath(id): AxumPath<i64>,
+    payload: Option<Json<RefetchLyricsQuery>>,
+) -> Result<Json<SyncedLyrics>, StatusCode> {
     let org = state.organizer.lock().await;
     let track = org.db.get_track(id).map_err(|_| StatusCode::NOT_FOUND)?;
     let album = org.db.get_album(track.album_id).map_err(|_| StatusCode::NOT_FOUND)?;
     let artist = org.db.get_artist(album.artist_id).map_err(|_| StatusCode::NOT_FOUND)?;
+
+    let payload = payload.map(|Json(p)| p).unwrap_or_default();
+
+    let title_query = payload
+        .title
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(&track.title);
+
+    let artist_query = payload
+        .artist
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(&artist.name);
+
+    let album_str = payload
+        .album
+        .as_deref()
+        .filter(|s| !s.trim().is_empty());
+
+    let album_query = match album_str {
+        Some(a) => Some(a),
+        None if album.is_singles => None,
+        None => Some(album.title.as_str()),
+    };
+
+    let duration_query = payload.duration.or(track.duration_secs);
     
-    let duration = track.duration_secs.unwrap_or(0.0);
-    let album_query = if album.is_singles { None } else { Some(album.title.as_str()) };
-    
-    let lyrics = crate::lyrics::fetch_lyrics(&artist.name, &track.title, album_query, duration)
+    let lyrics = crate::lyrics::fetch_lyrics(artist_query, title_query, album_query, duration_query)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .ok_or(StatusCode::NOT_FOUND)?;
@@ -315,16 +400,30 @@ pub async fn import_files(State(state): State<Arc<AppState>>, mut multipart: Mul
             if let Some(parent) = file_path.parent() {
                 let _ = tokio::fs::create_dir_all(parent).await;
             }
-            if let Ok(mut f) = tokio::fs::File::create(&file_path).await {
-                use tokio::io::AsyncWriteExt;
-                while let Ok(Some(chunk)) = field.chunk().await {
-                    let _ = f.write_all(&chunk).await;
+            let write_success = {
+                if let Ok(mut f) = tokio::fs::File::create(&file_path).await {
+                    use tokio::io::AsyncWriteExt;
+                    let mut ok = true;
+                    while let Ok(Some(chunk)) = field.chunk().await {
+                        if f.write_all(&chunk).await.is_err() {
+                            ok = false;
+                            break;
+                        }
+                    }
+                    if ok && f.flush().await.is_ok() {
+                        drop(f);
+                        true
+                    } else {
+                        false
+                    }
+                } else {
+                    false
                 }
-            }
+            };
             
-            if file_path.extension().and_then(|s| s.to_str()).map(|s| s.to_lowercase()) == Some("zip".to_string()) {
+            if write_success && file_path.extension().and_then(|s| s.to_str()).map(|s| s.to_lowercase()) == Some("zip".to_string()) {
                 if let Err(e) = extract_zip(&file_path, &new_dir).await {
-                    eprintln!("Failed to extract zip: {}", e);
+                    tracing::error!("Failed to extract zip {}: {}", file_path.display(), e);
                 }
                 let _ = tokio::fs::remove_file(&file_path).await;
             }
@@ -533,4 +632,31 @@ async fn extract_zip(zip_path: &std::path::Path, dest_dir: &std::path::Path) -> 
         Ok::<(), anyhow::Error>(())
     }).await??;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_extract_zip() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let zip_path = temp_dir.path().join("test.zip");
+        let dest_dir = temp_dir.path().join("out");
+
+        {
+            let file = std::fs::File::create(&zip_path).unwrap();
+            let mut zip = zip::ZipWriter::new(file);
+            let options = zip::write::SimpleFileOptions::default();
+            zip.start_file("sample.txt", options).unwrap();
+            use std::io::Write;
+            zip.write_all(b"hello zip").unwrap();
+            zip.finish().unwrap();
+        }
+
+        let res = extract_zip(&zip_path, &dest_dir).await;
+        assert!(res.is_ok());
+        assert!(dest_dir.join("sample.txt").exists());
+        assert_eq!(std::fs::read_to_string(dest_dir.join("sample.txt")).unwrap(), "hello zip");
+    }
 }

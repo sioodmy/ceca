@@ -66,15 +66,14 @@
           id="recent-albums-section"
           style="display: none; margin-bottom: 32px"
         >
-          <h2 class="title-large" style="margin-bottom: 16px">
+          <h2 class="title-large section-heading">
             Recently Added (Current Session)
           </h2>
           <div class="album-grid" id="recent-albums-content"></div>
         </div>
 
         <h2
-          class="title-large"
-          style="margin-bottom: 16px"
+          class="title-large section-heading"
           id="all-albums-heading"
         >
           All Albums
@@ -272,25 +271,30 @@
           <div
             class="review-container hidden"
             id="review-container"
-            style="margin-top: 24px"
+            style="margin-top: 32px"
           >
             <div
+              class="review-header-bar"
               style="
                 display: flex;
                 justify-content: space-between;
-                align-items: center;
-                margin-bottom: 16px;
+                align-items: flex-start;
+                margin-bottom: 24px;
+                gap: 16px;
+                flex-wrap: wrap;
               "
             >
-              <h2 class="title-large">Review Metadata</h2>
-              <button class="button-filled" id="start-processing-btn">
+              <div>
+                <h2 class="headline-small" style="margin-bottom: 4px">Review Metadata</h2>
+                <p class="body-medium text-variant">
+                  Please fill in missing metadata before processing files.
+                </p>
+              </div>
+              <button class="button-filled" id="start-processing-btn" style="white-space: nowrap">
                 <span class="material-symbols-outlined">play_arrow</span>
                 Start Processing
               </button>
             </div>
-            <p class="body-medium text-variant" style="margin-bottom: 16px">
-              Please fill in missing metadata before processing files.
-            </p>
             <div
               id="review-list"
               style="display: flex; flex-direction: column; gap: 16px"
@@ -395,6 +399,16 @@
           />
         </div>
 
+        <div class="form-field" id="field-disc" style="display: none">
+          <label class="label-medium" for="meta-disc">Disc Number</label>
+          <input
+            type="number"
+            id="meta-disc"
+            class="text-field"
+            placeholder="Disc #"
+          />
+        </div>
+
         <div class="form-field" id="field-year">
           <label class="label-medium" for="meta-year">Year</label>
           <input
@@ -410,6 +424,78 @@
             Cancel
           </button>
           <button type="submit" class="button-filled">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Refetch Lyrics Dialog -->
+    <dialog class="metadata-dialog" id="refetch-dialog">
+      <form id="refetch-form" class="dialog-content">
+        <h2 class="title-large">Refetch Lyrics</h2>
+        <p class="body-medium" style="color: var(--md-sys-color-on-surface-variant); margin-top: -12px;">
+          Adjust search parameters for lrcdb (LRCLIB) if metadata on their database is different.
+        </p>
+
+        <div class="form-field">
+          <label class="label-medium" for="refetch-title">Track Title</label>
+          <input
+            type="text"
+            id="refetch-title"
+            class="text-field"
+            placeholder="Track Title"
+            required
+          />
+        </div>
+
+        <div class="form-field">
+          <label class="label-medium" for="refetch-artist">Artist</label>
+          <input
+            type="text"
+            id="refetch-artist"
+            class="text-field"
+            placeholder="Artist"
+            required
+          />
+        </div>
+
+        <div class="form-field">
+          <label class="label-medium" for="refetch-album">Album</label>
+          <input
+            type="text"
+            id="refetch-album"
+            class="text-field"
+            placeholder="Album (Optional)"
+          />
+        </div>
+
+        <div class="form-field">
+          <label class="label-medium" for="refetch-duration">Duration (seconds)</label>
+          <input
+            type="number"
+            step="any"
+            id="refetch-duration"
+            class="text-field"
+            placeholder="Duration in seconds (Optional)"
+          />
+        </div>
+
+        <div class="dialog-actions">
+          <button type="button" class="button-text" id="refetch-cancel">
+            Cancel
+          </button>
+          <button type="submit" class="button-filled" id="refetch-submit">
+            <span
+              class="progress-circular hidden"
+              id="refetch-dialog-spinner"
+              style="
+                width: 18px;
+                height: 18px;
+                border-width: 2px;
+                margin-right: 8px;
+              "
+            ></span>
+            Fetch
+          </button>
         </div>
       </form>
     </dialog>

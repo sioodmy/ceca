@@ -82,6 +82,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             .put(api::update_album)
             .delete(api::delete_album))
         .route("/albums/{id}/cover", put(api::upload_cover))
+        .route("/albums/{id}/reorder", post(api::reorder_album_tracks))
         
         // Tracks
         .route("/tracks/{id}", get(api::get_track)

@@ -27,6 +27,7 @@ pub struct TrackWithInfo {
     pub track: Track,
     pub artist_name: String,
     pub album_title: String,
+    pub is_singles: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -282,6 +283,72 @@ impl Database {
         Ok(track)
     }
 
+    pub fn get_track_with_info(&self, id: i64) -> Result<TrackWithInfo> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT t.id, t.album_id, t.title, t.track_number, t.disc_number, t.duration_secs, t.file_path, t.lyrics_path,
+                    a.name, al.title, al.is_singles
+             FROM tracks t
+             JOIN albums al ON t.album_id = al.id
+             JOIN artists a ON al.artist_id = a.id
+             WHERE t.id = ?1"
+        )?;
+        let row = stmt.query_row(params![id], |row| {
+            let track = Track {
+                id: row.get(0)?,
+                album_id: row.get(1)?,
+                title: row.get(2)?,
+                track_number: row.get(3)?,
+                disc_number: row.get(4)?,
+                duration_secs: row.get(5)?,
+                file_path: row.get(6)?,
+                lyrics_path: row.get(7)?,
+            };
+            Ok(TrackWithInfo {
+                track,
+                artist_name: row.get(8)?,
+                album_title: row.get(9)?,
+                is_singles: row.get::<_, i32>(10)? != 0,
+            })
+        })?;
+        Ok(row)
+    }
+
+    pub fn get_single_tracks(&self) -> Result<Vec<Track>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT t.id, t.album_id, t.title, t.track_number, t.disc_number, t.duration_secs, t.file_path, t.lyrics_path 
+             FROM tracks t 
+             JOIN albums a ON t.album_id = a.id 
+             WHERE a.is_singles = 1"
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok(Track {
+                id: row.get(0)?,
+                album_id: row.get(1)?,
+                title: row.get(2)?,
+                track_number: row.get(3)?,
+                disc_number: row.get(4)?,
+                duration_secs: row.get(5)?,
+                file_path: row.get(6)?,
+                lyrics_path: row.get(7)?,
+            })
+        })?;
+        let mut tracks = Vec::new();
+        for r in rows { tracks.push(r?); }
+        Ok(tracks)
+    }
+
+    pub fn get_max_track_number_for_album(&self, album_id: i64) -> Result<i32> {
+        let conn = self.conn.lock().unwrap();
+        let max: Option<i32> = conn.query_row(
+            "SELECT MAX(track_number) FROM tracks WHERE album_id = ?1",
+            params![album_id],
+            |row| row.get(0),
+        )?;
+        Ok(max.unwrap_or(0))
+    }
+
     pub fn update_track_metadata(&self, id: i64, title: Option<&str>, track_number: Option<i32>) -> Result<()> {
         let conn = self.conn.lock().unwrap();
         if let Some(t) = title {
@@ -290,6 +357,23 @@ impl Database {
         if let Some(tn) = track_number {
             conn.execute("UPDATE tracks SET track_number = ?1 WHERE id = ?2", params![tn, id])?;
         }
+        Ok(())
+    }
+
+    pub fn update_track_details(
+        &self,
+        id: i64,
+        title: &str,
+        track_number: Option<i32>,
+        disc_number: Option<i32>,
+        file_path: &str,
+        lyrics_path: Option<&str>,
+    ) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE tracks SET title = ?1, track_number = ?2, disc_number = ?3, file_path = ?4, lyrics_path = ?5 WHERE id = ?6",
+            params![title, track_number, disc_number, file_path, lyrics_path, id],
+        )?;
         Ok(())
     }
 
@@ -345,7 +429,7 @@ impl Database {
         let search = format!("%{}%", query);
         let mut stmt = conn.prepare(
             "SELECT t.id, t.album_id, t.title, t.track_number, t.disc_number, t.duration_secs, t.file_path, t.lyrics_path, 
-                    a.name, al.title 
+                    a.name, al.title, al.is_singles 
              FROM tracks t 
              JOIN albums al ON t.album_id = al.id 
              JOIN artists a ON al.artist_id = a.id 
@@ -369,6 +453,7 @@ impl Database {
                 track,
                 artist_name: row.get(8)?,
                 album_title: row.get(9)?,
+                is_singles: row.get::<_, i32>(10)? != 0,
             })
         })?;
         

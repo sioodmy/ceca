@@ -69,11 +69,15 @@ pub fn write_metadata(path: &Path, meta: &AudioMeta) -> Result<()> {
         .read()
         .map_err(|e| anyhow::anyhow!("Failed to read file for writing metadata: {}", e))?;
 
-    let has_primary = tagged_file.primary_tag_mut().is_some();
-    let tag = if has_primary {
-        tagged_file.primary_tag_mut().unwrap()
-    } else if tagged_file.first_tag_mut().is_some() {
-        tagged_file.first_tag_mut().unwrap()
+    if tagged_file.primary_tag_mut().is_none() && tagged_file.first_tag_mut().is_none() {
+        let tag_type = tagged_file.primary_tag_type();
+        tagged_file.insert_tag(lofty::tag::Tag::new(tag_type));
+    }
+
+    let tag = if let Some(t) = tagged_file.primary_tag_mut() {
+        t
+    } else if let Some(t) = tagged_file.first_tag_mut() {
+        t
     } else {
         return Ok(());
     };

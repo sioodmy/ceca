@@ -19,6 +19,16 @@ const API = {
         if (!res.ok) throw new Error('API Error');
         return res.json();
     },
+    async post(endpoint, data) {
+        const res = await fetch(`${this.base}${endpoint}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        if (!res.ok) throw new Error('API Error');
+        const text = await res.text();
+        return text ? JSON.parse(text) : null;
+    },
     async put(endpoint, data) {
         const res = await fetch(`${this.base}${endpoint}`, {
             method: 'PUT',
@@ -90,6 +100,8 @@ async function loadViewData(view, id) {
         loadStats();
     } else if (view === 'album' && id) {
         loadAlbumDetails(id);
+    } else if (view === 'import') {
+        loadReviewFiles();
     }
 }
 
@@ -196,7 +208,10 @@ async function loadAlbumDetails(id) {
                 <div class="album-info">
                     <h1 class="display-medium">${album.title}</h1>
                     <p class="title-large text-variant">Year: ${album.year || 'Unknown'}</p>
-                    <div style="margin-top: 16px; display: flex; gap: 8px;">
+                    <div style="margin-top: 16px; display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button class="button-filled" id="save-track-order-btn" style="display: none;" onclick="saveTrackOrder('${id}')">
+                            <span class="material-symbols-outlined">save</span> Save Track Order
+                        </button>
                         <button class="button-outlined" onclick="openMetadataEditor('album', '${id}')">
                             <span class="material-symbols-outlined">edit</span> Edit Album
                         </button>
@@ -277,7 +292,7 @@ async function loadAlbumDetails(id) {
                 this.style.borderBottom = 'none';
             });
             
-            item.addEventListener('drop', async function(e) {
+            item.addEventListener('drop', function(e) {
                 e.preventDefault();
                 this.style.borderTop = 'none';
                 this.style.borderBottom = 'none';
@@ -293,33 +308,20 @@ async function loadAlbumDetails(id) {
                     this.before(draggedItem);
                 }
                 
-                // Update indexes and make API calls
+                // Update track numbers visually in UI
                 const newItems = trackList.querySelectorAll('.track-item');
-                const updatePromises = [];
-                
                 newItems.forEach((node, index) => {
                     const newTrackNum = index + 1;
-                    const id = node.dataset.id;
                     const numElement = node.querySelector('.track-number');
-                    const oldTrackNum = parseInt(numElement.textContent) || 0;
-                    
-                    if (oldTrackNum !== newTrackNum) {
+                    if (numElement) {
                         numElement.textContent = newTrackNum;
-                        // Just update track_number, don't send title because we don't have it easily available, wait, the API accepts Option
-                        updatePromises.push(API.put(`/tracks/${id}`, {
-                            track_number: newTrackNum
-                        }));
                     }
                 });
-                
-                if (updatePromises.length > 0) {
-                    try {
-                        await Promise.all(updatePromises);
-                        showToast('Track order updated successfully');
-                    } catch (error) {
-                        console.error(error);
-                        showToast('Failed to update track order');
-                    }
+
+                // Show save button
+                const saveBtn = document.getElementById('save-track-order-btn');
+                if (saveBtn) {
+                    saveBtn.style.display = 'inline-flex';
                 }
             });
         });
@@ -327,6 +329,26 @@ async function loadAlbumDetails(id) {
     } catch (e) {
         console.error(e);
         showToast('Failed to load album');
+    }
+}
+
+async function saveTrackOrder(albumId) {
+    const saveBtn = document.getElementById('save-track-order-btn');
+    if (saveBtn) saveBtn.disabled = true;
+    try {
+        const items = document.querySelectorAll('.track-list .track-item');
+        const tracks = Array.from(items).map((node, index) => ({
+            id: parseInt(node.dataset.id),
+            track_number: index + 1
+        }));
+
+        await API.post(`/albums/${albumId}/reorder`, { tracks });
+        showToast('Track order updated successfully');
+        loadAlbumDetails(albumId);
+    } catch (e) {
+        console.error(e);
+        showToast('Failed to save track order');
+        if (saveBtn) saveBtn.disabled = false;
     }
 }
 
@@ -373,26 +395,44 @@ async function openMetadataEditor(type, id) {
     document.getElementById('meta-artist').value = '';
     document.getElementById('meta-album').value = '';
     document.getElementById('meta-track').value = '';
+    document.getElementById('meta-disc').value = '';
     document.getElementById('meta-year').value = '';
     document.getElementById('meta-cover-preview').src = '';
     
     document.getElementById('field-artist').style.display = 'none';
     document.getElementById('field-album').style.display = 'none';
     document.getElementById('field-track').style.display = 'none';
+    document.getElementById('field-disc').style.display = 'none';
+    document.getElementById('field-year').style.display = 'none';
     
     if (type === 'album') {
         const data = await API.get(`/albums/${id}`);
         document.getElementById('meta-title').value = data.album.title || '';
         document.getElementById('meta-year').value = data.album.year || '';
         document.getElementById('meta-cover-preview').src = data.album.cover_path ? `/api/cover/${data.album.cover_path}?t=${Date.now()}` : '';
+        document.getElementById('meta-single').checked = !!data.album.is_singles;
+        toggleMetaSingleRelease();
+        document.getElementById('field-album').style.display = 'block';
+        document.getElementById('field-year').style.display = 'block';
         document.getElementById('cover-editor').style.display = 'block';
     } else if (type === 'track') {
         const track = await API.get(`/tracks/${id}`);
         document.getElementById('meta-title').value = track.title || '';
+        document.getElementById('meta-artist').value = track.artist_name || '';
+        document.getElementById('meta-album').value = track.album_title || '';
         document.getElementById('meta-track').value = track.track_number || '';
+        document.getElementById('meta-disc').value = track.disc_number || 1;
+
+        const isSingle = track.is_singles || (track.album_title && (track.album_title.endsWith('Singles') || track.album_title === 'Singles' || track.album_title.endsWith(' - Single')));
+        document.getElementById('meta-single').checked = !!isSingle;
+        toggleMetaSingleRelease();
+
+        document.getElementById('field-artist').style.display = 'block';
+        document.getElementById('field-album').style.display = 'block';
         document.getElementById('field-track').style.display = 'block';
+        document.getElementById('field-disc').style.display = 'block';
+        document.getElementById('field-year').style.display = 'block';
         document.getElementById('cover-editor').style.display = 'none';
-        document.getElementById('field-year').style.display = 'none';
     }
     
     dialog.showModal();
@@ -423,9 +463,19 @@ metaForm.onsubmit = async (e) => {
             }
             loadAlbumDetails(id);
         } else if (type === 'track') {
+            const trackNum = parseInt(document.getElementById('meta-track').value);
+            const discNum = parseInt(document.getElementById('meta-disc').value);
+            const yearVal = parseInt(document.getElementById('meta-year').value);
+            const isSingleChecked = document.getElementById('meta-single').checked;
+            const albumVal = isSingleChecked ? 'Singles' : document.getElementById('meta-album').value;
+
             await API.put(`/tracks/${id}`, {
-                title: document.getElementById('meta-title').value,
-                track_number: parseInt(document.getElementById('meta-track').value) || 0
+                title: document.getElementById('meta-title').value || null,
+                artist: document.getElementById('meta-artist').value || null,
+                album: albumVal || null,
+                track_number: isNaN(trackNum) ? null : trackNum,
+                disc_number: isNaN(discNum) ? null : discNum,
+                year: isNaN(yearVal) ? null : yearVal
             });
             if (state.currentAlbum) {
                 loadAlbumDetails(state.currentAlbum.album.id);
@@ -654,53 +704,57 @@ window.toggleMetaSingleRelease = function() {
 };
 
 async function loadReviewFiles() {
-
     const reviewContainer = document.getElementById('review-container');
-    reviewContainer.classList.remove('hidden');
     
     try {
         const files = await API.get('/new_files');
         const list = document.getElementById('review-list');
         list.innerHTML = '';
         
-        if (files.length === 0) {
-            list.innerHTML = '<div class="body-medium">No files to review.</div>';
+        if (!files || files.length === 0) {
+            reviewContainer.classList.add('hidden');
             return;
         }
+        
+        reviewContainer.classList.remove('hidden');
         
         files.forEach((f, idx) => {
             const m = f.meta;
             const isSingle = !m.album || m.album.trim() === '' || m.album.endsWith(' - Single');
             const el = document.createElement('div');
             el.className = 'review-item card';
+            el.style.padding = '20px 24px';
             el.innerHTML = `
-                <div class="card-content">
-                    <h3 class="title-medium" style="word-break: break-all;">${f.filename}</h3>
-                    <div style="display:flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; align-items: flex-end;">
-                        <label style="display: flex; flex-direction: column; gap: 4px;">
-                            <span class="body-small text-variant">Title</span>
-                            <input type="text" class="text-field" id="rev-title-${idx}" placeholder="Title" value="${m.title || ''}">
-                        </label>
-                        <label style="display: flex; flex-direction: column; gap: 4px;">
-                            <span class="body-small text-variant">Artist</span>
-                            <input type="text" class="text-field" id="rev-artist-${idx}" placeholder="Artist" value="${m.artist || ''}">
-                        </label>
-                        <div style="display: flex; flex-direction: column; gap: 4px;">
-                            <span class="body-small text-variant">Album</span>
-                            <div style="display: flex; align-items: center; gap: 8px;">
-                                <input type="text" class="text-field" id="rev-album-${idx}" placeholder="Album" value="${m.album || ''}" ${isSingle ? 'disabled style="opacity: 0.5;"' : ''}>
-                                <label class="m3-checkbox">
-                                    <input type="checkbox" id="rev-single-${idx}" ${isSingle ? 'checked' : ''} onchange="toggleSingleRelease(${idx})">
-                                    <span>Single release</span>
-                                </label>
-                            </div>
+                <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 16px;">
+                    <span class="material-symbols-outlined text-variant" style="font-size: 24px;">audio_file</span>
+                    <h3 class="title-medium" style="word-break: break-all; margin: 0; flex: 1;">${f.filename}</h3>
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; align-items: end;">
+                    <label style="display: flex; flex-direction: column; gap: 6px;">
+                        <span class="body-small text-variant">Title</span>
+                        <input type="text" class="text-field" id="rev-title-${idx}" placeholder="Title" value="${m.title || ''}">
+                    </label>
+                    <label style="display: flex; flex-direction: column; gap: 6px;">
+                        <span class="body-small text-variant">Artist</span>
+                        <input type="text" class="text-field" id="rev-artist-${idx}" placeholder="Artist" value="${m.artist || ''}">
+                    </label>
+                    <div style="display: flex; flex-direction: column; gap: 6px;">
+                        <span class="body-small text-variant">Album</span>
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <input type="text" class="text-field" id="rev-album-${idx}" placeholder="Album" value="${m.album || ''}" ${isSingle ? 'disabled style="opacity: 0.5; flex: 1;"' : 'style="flex: 1;"'}>
+                            <label class="m3-checkbox" style="white-space: nowrap;">
+                                <input type="checkbox" id="rev-single-${idx}" ${isSingle ? 'checked' : ''} onchange="toggleSingleRelease(${idx})">
+                                <span>Single release</span>
+                            </label>
                         </div>
-                        <div style="display: flex; gap: 8px; margin-bottom: 2px;">
-                            <button class="button-outlined" onclick="saveReviewFile('${f.filename.replace(/'/g, "\\'")}', ${idx})">Save</button>
-                            <button class="icon-button" style="color: var(--md-sys-color-error);" onclick="deleteReviewFile('${f.filename.replace(/'/g, "\\'")}')" title="Delete file">
-                                <span class="material-symbols-outlined">delete</span>
-                            </button>
-                        </div>
+                    </div>
+                    <div style="display: flex; gap: 8px; align-items: center;">
+                        <button class="button-filled" style="height: 40px;" onclick="saveReviewFile('${f.filename.replace(/'/g, "\\'")}', ${idx})">
+                            <span class="material-symbols-outlined" style="font-size: 18px;">save</span> Save
+                        </button>
+                        <button class="button-outlined" style="color: var(--md-sys-color-error); border-color: var(--md-sys-color-error); height: 40px;" onclick="deleteReviewFile('${f.filename.replace(/'/g, "\\'")}')" title="Delete file">
+                            <span class="material-symbols-outlined" style="font-size: 18px;">delete</span> Delete
+                        </button>
                     </div>
                 </div>
             `;
@@ -838,21 +892,45 @@ const lyricsEditorView = document.getElementById('lyrics-editor');
 const audioPlayer = document.getElementById('lyrics-audio');
 const lyricsLinesContainer = document.getElementById('lyrics-lines-container');
 let currentTrackId = null;
+let currentTrackDetails = {
+    title: '',
+    artist: '',
+    album: '',
+    duration: null
+};
 
 async function openLyricsEditor(trackId) {
     currentTrackId = trackId;
     state.lyricsLines = [];
+    currentTrackDetails = { title: '', artist: '', album: '', duration: null };
     
     try {
         const track = await API.get(`/tracks/${trackId}`);
+        currentTrackDetails.title = track.title || '';
+        currentTrackDetails.duration = track.duration_secs || null;
         document.getElementById('lyrics-track-title').textContent = track.title;
         
-        // Find artist and cover from loaded album data
-        if (state.currentAlbum) {
-            document.getElementById('lyrics-track-artist').textContent = state.currentAlbum.album.title;
-            const coverUrl = state.currentAlbum.album.cover_path ? `/api/cover/${state.currentAlbum.album.cover_path}` : '';
-            document.getElementById('lyrics-album-art').style.backgroundImage = `url('${coverUrl}')`;
+        let albumTitle = '';
+        let artistName = '';
+        
+        if (track.album_id) {
+            try {
+                const albumData = await API.get(`/albums/${track.album_id}`);
+                albumTitle = albumData.album.is_singles ? '' : (albumData.album.title || '');
+                if (albumData.album.artist_id) {
+                    const artistData = await API.get(`/artists/${albumData.album.artist_id}`);
+                    artistName = artistData.name || '';
+                }
+                const coverUrl = albumData.album.cover_path ? `/api/cover/${albumData.album.cover_path}` : '';
+                document.getElementById('lyrics-album-art').style.backgroundImage = `url('${coverUrl}')`;
+            } catch (e) {
+                console.error('Error fetching album/artist info:', e);
+            }
         }
+        
+        currentTrackDetails.artist = artistName;
+        currentTrackDetails.album = albumTitle;
+        document.getElementById('lyrics-track-artist').textContent = artistName || albumTitle;
 
         // Set audio stream
         audioPlayer.src = `/api/tracks/${trackId}/stream`;
@@ -885,19 +963,47 @@ document.getElementById('close-lyrics').onclick = () => {
     lyricsEditorView.classList.add('hidden');
 };
 
-document.getElementById('refetch-lyrics').onclick = async () => {
+const refetchDialog = document.getElementById('refetch-dialog');
+const refetchForm = document.getElementById('refetch-form');
+
+document.getElementById('refetch-lyrics').onclick = () => {
     if (!currentTrackId) return;
     
-    const btn = document.getElementById('refetch-lyrics');
-    const icon = document.getElementById('refetch-lyrics-icon');
-    const spinner = document.getElementById('refetch-lyrics-spinner');
+    document.getElementById('refetch-title').value = currentTrackDetails.title || '';
+    document.getElementById('refetch-artist').value = currentTrackDetails.artist || '';
+    document.getElementById('refetch-album').value = currentTrackDetails.album || '';
+    document.getElementById('refetch-duration').value = currentTrackDetails.duration ? Math.round(currentTrackDetails.duration) : '';
     
-    btn.disabled = true;
-    icon.classList.add('hidden');
-    spinner.classList.remove('hidden');
+    if (refetchDialog) refetchDialog.showModal();
+};
+
+document.getElementById('refetch-cancel').onclick = () => {
+    if (refetchDialog) refetchDialog.close();
+};
+
+refetchForm.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!currentTrackId) return;
+    
+    const submitBtn = document.getElementById('refetch-submit');
+    const spinner = document.getElementById('refetch-dialog-spinner');
+    
+    const title = document.getElementById('refetch-title').value.trim();
+    const artist = document.getElementById('refetch-artist').value.trim();
+    const album = document.getElementById('refetch-album').value.trim();
+    const durationVal = document.getElementById('refetch-duration').value.trim();
+    const duration = durationVal ? parseFloat(durationVal) : null;
+    
+    submitBtn.disabled = true;
+    if (spinner) spinner.classList.remove('hidden');
     
     try {
-        const res = await fetch(`/api/tracks/${currentTrackId}/lyrics/refetch`, { method: 'POST' });
+        const res = await fetch(`/api/tracks/${currentTrackId}/lyrics/refetch`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title, artist, album, duration })
+        });
+        
         if (!res.ok) {
             throw new Error('Not found');
         }
@@ -909,14 +1015,14 @@ document.getElementById('refetch-lyrics').onclick = async () => {
             }));
             renderLyrics();
             showToast('Lyrics refetched successfully');
+            if (refetchDialog) refetchDialog.close();
         }
     } catch (e) {
         console.error(e);
         showToast('Failed to refetch lyrics (Not found or error)');
     } finally {
-        btn.disabled = false;
-        icon.classList.remove('hidden');
-        spinner.classList.add('hidden');
+        submitBtn.disabled = false;
+        if (spinner) spinner.classList.add('hidden');
     }
 };
 

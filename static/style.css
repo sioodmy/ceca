@@ -208,6 +208,12 @@ body {
     border-radius: var(--md-sys-shape-corner-full);
 }
 
+.section-heading {
+    margin-left: 32px;
+    margin-right: 32px;
+    margin-bottom: 16px;
+}
+
 /* Album Grid */
 .album-grid {
     display: grid;
