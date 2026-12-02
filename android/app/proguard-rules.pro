@@ -1,0 +1,7 @@
+-keepattributes *Annotation*
+-keep class dev.ceca.player.data.model.** { *; }
+-keep class dev.ceca.player.ui.MainViewModel { public <init>(android.app.Application); }
+-keep class dev.ceca.player.audio.CecaPlaybackService { *; }
+-keep class dev.ceca.player.CecaApplication { *; }
+-dontwarn okio.**
+-dontwarn org.codehaus.mojo.animal_sniffer.**
