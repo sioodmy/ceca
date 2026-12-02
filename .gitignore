@@ -1,1 +1,19 @@
-/target
+# Build outputs
+/build/
+/result
+/result-*
+/daemon/bin/
+/daemon/internal/server/webdist/*
+!/daemon/internal/server/webdist/.gitkeep
+/desktop/build/
+
+# Frontend
+/web/node_modules/
+/web/dist/
+/web/.vite/
+
+# Local test databases
+/ceca.db
+/ceca.db-journal
+/ceca.db-wal
+/ceca.db-shm

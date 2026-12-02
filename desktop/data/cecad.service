@@ -1,0 +1,12 @@
+[Unit]
+Description=Ceca background music daemon
+After=pipewire.service pipewire-pulse.service dbus.socket
+
+[Service]
+Type=simple
+ExecStart=@cecad@ serve
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

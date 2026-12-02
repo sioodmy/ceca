@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Ceca
+GenericName=Music Player
+Comment=Minimalist local music player & library manager for ceca.db
+Exec=ceca
+Icon=dev.ceca.player
+Terminal=false
+Categories=AudioVideo;Audio;Player;Music;
+StartupWMClass=dev.ceca.player
+MimeType=audio/ogg;audio/opus;audio/flac;audio/mpeg;application/x-bittorrent;
