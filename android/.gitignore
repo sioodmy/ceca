@@ -1,0 +1,11 @@
+# Android build outputs
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+captures/
+.cxx/
+*.keystore
+*.jks
