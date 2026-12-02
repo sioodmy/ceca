@@ -72,12 +72,14 @@
             pkg-config
             wrapGAppsHook4
             makeWrapper
+            desktop-file-utils
           ];
 
           buildInputs = with pkgs; [
             gtk4
             webkitgtk_6_0
             glib-networking
+            hicolor-icon-theme
             gst_all_1.gstreamer
             gst_all_1.gst-plugins-base
             gst_all_1.gst-plugins-good
@@ -102,6 +104,7 @@
 
             install -m 644 data/dev.ceca.player.desktop $out/share/applications/dev.ceca.player.desktop
             install -m 644 data/dev.ceca.player.svg $out/share/icons/hicolor/scalable/apps/dev.ceca.player.svg
+            desktop-file-validate $out/share/applications/dev.ceca.player.desktop
             substitute data/cecad.service $out/share/systemd/user/cecad.service \
               --replace-fail "@cecad@" "$out/bin/cecad"
             runHook postInstall
